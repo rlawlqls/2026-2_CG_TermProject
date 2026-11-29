@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>덕진공원 드론 탐사 시뮬레이터</title>
+  <link rel="stylesheet" href="common/style.css" />
+</head>
+<body>
+  <h1>덕진공원 Low-poly 3D 드론 탐사 시뮬레이터</h1>
+  <p>26-2 컴퓨터그래픽스 Term Project</p>
+
+  <canvas id="glCanvas" width="1000" height="600"></canvas>
+  <div id="status">초기화 중...</div>
+
+  <div class="keys">
+    <span><kbd>W</kbd><kbd>S</kbd> 전진/후진</span>
+    <span><kbd>A</kbd><kbd>D</kbd> 좌우 이동</span>
+    <span><kbd>Q</kbd><kbd>E</kbd> 좌/우회전</span>
+    <span><kbd>Space</kbd><kbd>Shift</kbd> 상승/하강</span>
+    <span><kbd>1</kbd><kbd>2</kbd> 전체/추적 시점</span>
+    <span><kbd>N</kbd> 정오/자정</span>
+    <span><kbd>F</kbd> 눈</span>
+    <span><kbd>L</kbd> 탐조등</span>
+    <span><kbd>R</kbd> 초기화</span>
+  </div>
+
+  <!-- HW1: lib/gl-matrix-min.js (Normal Matrix 계산에만 사용) -->
+  <script src="lib/gl-matrix-min.js"></script>
+
+  <!-- 공통 코드 (HW2 common/ 대응). 수정 시 팀원과 협의 -->
+  <script src="common/matrix.js"></script>
+  <script src="common/geometry.js"></script>
+  <script src="common/shaders.js"></script>
+  <script src="common/renderer.js"></script>
+  <script src="common/input.js"></script>
+
+  <!-- 담당자별 기능 코드 (HW2 tasks/ 대응) -->
+  <script src="src/map.js"></script>
+  <script src="src/snow.js"></script>
+  <script src="src/drone.js"></script>
+  <script src="src/spotlight.js"></script>
+  <script src="src/camera.js"></script>
+  <script src="src/lighting.js"></script>
+
+  <!-- 메인 루프는 마지막에 로드 (HW2 common/app.js 대응) -->
+  <script src="common/main.js"></script>
+</body>
+</html>
