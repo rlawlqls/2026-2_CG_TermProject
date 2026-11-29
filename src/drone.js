@@ -6,7 +6,8 @@
 //       updateDrone(drone, keys, dt, bounds)
 //       drawDrone(renderer, drone)
 // DroneState: position [x,y,z], velocity [x,y,z], yaw (radians),
-//             yawVelocity (radians/second), pitch/roll (radians), rotorAngle (radians)
+//             yawVelocity (radians/second), pitch/roll (radians),
+//             hoverOffset (visual only), rotorAngle/rotorSpeed
 //
 // 계층 구조 (M_child = M_parent × M_local):
 //   Drone Root (위치, yaw)
@@ -34,6 +35,18 @@ const DRONE_TILT_RESPONSE = 7;
 const DRONE_MIN_ALTITUDE = 3;
 const DRONE_MAX_ALTITUDE = 80;
 const DRONE_EDGE_MARGIN = 2;
+const DRONE_HOVER_AMPLITUDE = 0.12;
+const DRONE_HOVER_PERIOD = 1.8; // seconds per cycle
+const DRONE_HOVER_BLEND_RESPONSE = 5;
+const DRONE_HOVER_FADE_START = 0.05; // fraction of maximum movement speed
+const DRONE_HOVER_FADE_END = 0.35;
+const DRONE_ROTOR_BASE_SPEED = 20; // radians/second
+const DRONE_ROTOR_ASCEND_SPEED = 28;
+const DRONE_ROTOR_DESCEND_SPEED = 14;
+const DRONE_ROTOR_RESPONSE = 6;
+const DRONE_LED_BLINK_PERIOD = 1.2;
+const DRONE_LED_DUTY_CYCLE = 0.35;
+const DRONE_LED_BRIGHTNESS = 1.6;
 const ROTOR_OFFSETS = [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]];
 
 function clampDroneCoordinate(value, min, max) {
@@ -59,7 +72,12 @@ function initDrone(renderer) {
     yawVelocity: 0,
     pitch: 0,
     roll: 0,
+    hoverTime: 0,
+    hoverBlend: 1,
+    hoverOffset: 0,
     rotorAngle: 0,
+    rotorSpeed: DRONE_ROTOR_BASE_SPEED,
+    lightTime: 0,
     meshes: {
       cube: renderer.createMesh(createCube()),
       cylinder: renderer.createMesh(createCylinder(16)),
@@ -75,13 +93,20 @@ function resetDrone(drone) {
   drone.yawVelocity = 0;
   drone.pitch = 0;
   drone.roll = 0;
+  drone.hoverTime = 0;
+  drone.hoverBlend = 1;
+  drone.hoverOffset = 0;
   drone.rotorAngle = 0;
+  drone.rotorSpeed = DRONE_ROTOR_BASE_SPEED;
+  drone.lightTime = 0;
 }
 
-// 위치·yaw는 비행 경로를 정하고 pitch·roll은 모델 자세에만 적용됩니다.
+// 위치·yaw는 비행 경로를 정하고 pitch·roll·hoverOffset은 모델 자세에만 적용됩니다.
 // 모든 부품과 탐조등이 이 Root 변환을 공유합니다.
 function getDroneRootMatrix(drone) {
-  return multiplyAll(translation(...drone.position), rotationY(drone.yaw),
+  return multiplyAll(
+    translation(drone.position[0], drone.position[1] + (drone.hoverOffset || 0), drone.position[2]),
+    rotationY(drone.yaw),
     rotationX(drone.pitch || 0), rotationZ(drone.roll || 0));
 }
 
@@ -93,13 +118,18 @@ function getDroneLampMatrix(drone) {
 
 function updateDrone(drone, keys, dt, bounds) {
   if (!Number.isFinite(dt) || dt <= 0) return;
-  drone.rotorAngle = (drone.rotorAngle + dt * 20) % (Math.PI * 2);
 
   // 기존 DroneState를 넘겨받아도 속도 상태를 안전하게 시작합니다.
   if (!drone.velocity) drone.velocity = [0, 0, 0];
   if (!Number.isFinite(drone.yawVelocity)) drone.yawVelocity = 0;
   if (!Number.isFinite(drone.pitch)) drone.pitch = 0;
   if (!Number.isFinite(drone.roll)) drone.roll = 0;
+  if (!Number.isFinite(drone.hoverTime)) drone.hoverTime = 0;
+  if (!Number.isFinite(drone.hoverBlend)) drone.hoverBlend = 1;
+  if (!Number.isFinite(drone.hoverOffset)) drone.hoverOffset = 0;
+  if (!Number.isFinite(drone.rotorSpeed)) drone.rotorSpeed = DRONE_ROTOR_BASE_SPEED;
+  if (!Number.isFinite(drone.lightTime)) drone.lightTime = 0;
+  drone.lightTime = (drone.lightTime + dt) % DRONE_LED_BLINK_PERIOD;
 
   const turn = Number(keys.has('KeyQ')) - Number(keys.has('KeyE'));
   const turnStep = advanceDroneVelocity(
@@ -127,6 +157,11 @@ function updateDrone(drone, keys, dt, bounds) {
 
   const descend = keys.has('ShiftLeft') || keys.has('ShiftRight');
   const climb = Number(keys.has('Space')) - Number(descend);
+  const rotorTarget = climb > 0 ? DRONE_ROTOR_ASCEND_SPEED :
+    climb < 0 ? DRONE_ROTOR_DESCEND_SPEED : DRONE_ROTOR_BASE_SPEED;
+  const rotorStep = advanceDroneVelocity(drone.rotorSpeed, rotorTarget, DRONE_ROTOR_RESPONSE, dt);
+  drone.rotorSpeed = rotorStep.velocity;
+  drone.rotorAngle = (drone.rotorAngle + rotorStep.distance) % (Math.PI * 2);
   const moveY = advanceDroneVelocity(
     drone.velocity[1], climb * DRONE_CLIMB_SPEED,
     climb ? DRONE_ACCEL_RESPONSE : DRONE_DECEL_RESPONSE, dt
@@ -164,6 +199,22 @@ function updateDrone(drone, keys, dt, bounds) {
   drone.roll += (rollTarget - drone.roll) * tiltFactor;
   if (pitchTarget === 0 && Math.abs(drone.pitch) < 0.0001) drone.pitch = 0;
   if (rollTarget === 0 && Math.abs(drone.roll) < 0.0001) drone.roll = 0;
+
+  // 실제 위치는 건드리지 않고, 모델의 Y 변환에만 사인파 오프셋을 더합니다.
+  // 관성 이동 및 상승·하강 중에는 속도에 비례해 호버링을 줄입니다.
+  const motion = Math.max(
+    Math.hypot(drone.velocity[0], drone.velocity[2]) / DRONE_MOVE_SPEED,
+    Math.abs(drone.velocity[1]) / DRONE_CLIMB_SPEED,
+    Math.abs(drone.yawVelocity) / DRONE_TURN_SPEED
+  );
+  const fade = clampDroneCoordinate(
+    (motion - DRONE_HOVER_FADE_START) / (DRONE_HOVER_FADE_END - DRONE_HOVER_FADE_START), 0, 1
+  );
+  const hoverTarget = 1 - fade * fade * (3 - 2 * fade);
+  drone.hoverBlend += (hoverTarget - drone.hoverBlend) * (1 - Math.exp(-DRONE_HOVER_BLEND_RESPONSE * dt));
+  drone.hoverTime = (drone.hoverTime + dt) % DRONE_HOVER_PERIOD;
+  drone.hoverOffset = DRONE_HOVER_AMPLITUDE * drone.hoverBlend *
+    Math.sin(2 * Math.PI * drone.hoverTime / DRONE_HOVER_PERIOD);
 }
 
 function drawDrone(renderer, drone) {
@@ -192,6 +243,23 @@ function drawDrone(renderer, drone) {
     renderer.drawMesh(cube, multiply(rotor, scaling(0.82, 0.025, 0.09)), blade);
     renderer.drawMesh(cube, multiply(rotor, scaling(0.09, 0.025, 0.82)), blade);
     renderer.drawMesh(sphere, multiply(rotor, scaling(0.15, 0.07, 0.15)), dark);
+  });
+
+  // 왼쪽 빨강 / 오른쪽 초록. 위상 차를 두어 번갈아 점멸합니다.
+  const blinkPhase = drone.lightTime / DRONE_LED_BLINK_PERIOD;
+  [[-1.6, [1, 0.04, 0.02], blinkPhase],
+   [1.6, [0.04, 1, 0.06], (blinkPhase + 0.5) % 1]].forEach(([x, color, phase]) => {
+    const on = phase < DRONE_LED_DUTY_CYCLE;
+    renderer.drawMesh(
+      sphere,
+      multiplyAll(root, translation(x, 0.55, -1.6), scaling(0.14)),
+      {
+        baseColor: color.map((value) => value * (on ? 0.65 : 0.12)),
+        ambient: 0.8,
+        diffuse: 0.2,
+        emissive: color.map((value) => value * (on ? DRONE_LED_BRIGHTNESS : 0)),
+      }
+    );
   });
 
   const lamp = getDroneLampMatrix(drone);

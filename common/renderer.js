@@ -20,6 +20,8 @@ const DEFAULT_MATERIAL = {
   specular: 0.2,      // 금속처럼 반짝이는 재질은 높게
   shininess: 16.0,
   emissive: [0, 0, 0],
+  opacity: 1.0,
+  beam: false,
 };
 
 function createRenderer(gl) {
@@ -65,6 +67,7 @@ function createRenderer(gl) {
     'uAmbientStrength', 'uDiffuseStrength', 'uSpecularStrength',
     'uBaseColor', 'uUseTexture', 'uTexture',
     'uMatAmbient', 'uMatDiffuse', 'uMatSpecular', 'uShininess', 'uEmissive',
+    'uBeamMode', 'uOpacity',
     'uSpotEnabled', 'uSpotPosition', 'uSpotDirection',
     'uSpotCosInner', 'uSpotCosOuter', 'uSpotRange', 'uSpotColor',
   ];
@@ -213,8 +216,30 @@ function createRenderer(gl) {
     gl.uniform1f(u.uMatSpecular, m.specular);
     gl.uniform1f(u.uShininess, m.shininess);
     gl.uniform3fv(u.uEmissive, m.emissive);
+    gl.uniform1i(u.uBeamMode, m.beam ? 1 : 0);
+    gl.uniform1f(u.uOpacity, m.opacity);
 
-    gl.drawElements(gl.TRIANGLES, mesh.indexCount, gl.UNSIGNED_SHORT, 0);
+    if (m.opacity < 1) {
+      // 투명 메시를 불투명 지오메트리 뒤에 그리되 깊이 테스트는 유지합니다.
+      const blendEnabled = gl.isEnabled(gl.BLEND);
+      const depthWrite = gl.getParameter(gl.DEPTH_WRITEMASK);
+      const srcRGB = gl.getParameter(gl.BLEND_SRC_RGB);
+      const dstRGB = gl.getParameter(gl.BLEND_DST_RGB);
+      const srcAlpha = gl.getParameter(gl.BLEND_SRC_ALPHA);
+      const dstAlpha = gl.getParameter(gl.BLEND_DST_ALPHA);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, m.beam ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      try {
+        gl.drawElements(gl.TRIANGLES, mesh.indexCount, gl.UNSIGNED_SHORT, 0);
+      } finally {
+        gl.depthMask(depthWrite);
+        gl.blendFuncSeparate(srcRGB, dstRGB, srcAlpha, dstAlpha);
+        if (!blendEnabled) gl.disable(gl.BLEND);
+      }
+    } else {
+      gl.drawElements(gl.TRIANGLES, mesh.indexCount, gl.UNSIGNED_SHORT, 0);
+    }
   }
 
   return {

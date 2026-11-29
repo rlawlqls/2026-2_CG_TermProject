@@ -49,6 +49,8 @@ const PHONG_FRAGMENT_SHADER = `
   uniform float uMatSpecular;
   uniform float uShininess;
   uniform vec3 uEmissive;
+  uniform bool uBeamMode;
+  uniform float uOpacity;
 
   // ---- 탐조등 (B·C 연동) ----
   uniform bool uSpotEnabled;
@@ -64,6 +66,13 @@ const PHONG_FRAGMENT_SHADER = `
   varying vec2 vTexCoord;
 
   void main() {
+    if (uBeamMode) {
+      float fade = clamp(1.0 - vTexCoord.y, 0.0, 1.0);
+      gl_FragColor = vec4(uEmissive * fade,
+                          uOpacity * fade * fade);
+      return;
+    }
+
     vec3 albedo = uBaseColor;
     if (uUseTexture) {
       albedo *= texture2D(uTexture, vTexCoord).rgb;

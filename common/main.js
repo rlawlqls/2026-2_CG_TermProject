@@ -63,6 +63,7 @@
       renderer.beginFrame(camera, lighting, spotlight);
       drawMap(renderer, map);
       drawDrone(renderer, drone);
+      drawSpotlightBeam(renderer, drone, spotlight);
       if (state.snowEnabled) drawSnow(renderer, snow, camera.view, camera.projection);
 
       // HUD
