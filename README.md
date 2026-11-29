@@ -61,6 +61,7 @@ src/                    # 담당자별 기능 코드 (HW2 tasks/ 대응)
   map.js                # A: 맵 생성·배치
   snow.js               # A: 눈 내림 (자유 기능)
   drone.js              # B: 드론 계층 모델링·이동
+  bridge.js             # B: 임시 연못을 가로지르는 다리 모델
   spotlight.js          # B: 탐조등 (자유 기능)
   camera.js             # C: 전체/추적 시점
   lighting.js           # C: 조명·정오/자정 (자유 기능)

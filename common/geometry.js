@@ -59,8 +59,9 @@ function createSphere(latitudeBands = 24, longitudeBands = 24) {
       const first = latitude * (longitudeBands + 1) + longitude;
       const second = first + longitudeBands + 1;
 
-      indices.push(first, second, first + 1);
-      indices.push(second, second + 1, first + 1);
+      // CCW from outside: the old order made the sphere face inward.
+      indices.push(first, first + 1, second);
+      indices.push(second, first + 1, second + 1);
     }
   }
 

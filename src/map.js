@@ -64,6 +64,9 @@ function drawMap(renderer, map) {
     { baseColor: [0.2, 0.45, 0.7], specular: 0.9, shininess: 64 }
   );
 
+  // B's simple bridge is placed over the temporary pond.
+  drawBridge(renderer, map.meshes);
+
   // 나무: 줄기(Cylinder) + 잎(Sphere)
   map.trees.forEach(([x, z]) => {
     renderer.drawMesh(

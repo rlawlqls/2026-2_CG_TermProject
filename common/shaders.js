@@ -50,7 +50,7 @@ const PHONG_FRAGMENT_SHADER = `
   uniform float uShininess;
   uniform vec3 uEmissive;
 
-  // ---- 탐조등 (B·C 연동, TODO) ----
+  // ---- 탐조등 (B·C 연동) ----
   uniform bool uSpotEnabled;
   uniform vec3 uSpotPosition;
   uniform vec3 uSpotDirection;
@@ -83,12 +83,24 @@ const PHONG_FRAGMENT_SHADER = `
 
     vec3 color = albedo * uLightColor * (ambient + diffuse) + uLightColor * specular;
 
-    // TODO(B, C): 탐조등 Diffuse/Specular 기여를 color에 더합니다.
-    //   - 광원 방향과 (광원 → 표면) 방향의 내적으로 조사 범위 계산
-    //   - smoothstep(uSpotCosOuter, uSpotCosInner, ...) 로 경계 처리
-    //   - 거리 감쇠 (uSpotRange)
     if (uSpotEnabled) {
-      // color += ...;
+      vec3 lightToSurface = vWorldPosition - uSpotPosition;
+      float distanceToLight = length(lightToSurface);
+      if (distanceToLight > 0.001 && distanceToLight < uSpotRange) {
+        vec3 coneDirection = lightToSurface / distanceToLight;
+        float cone = smoothstep(uSpotCosOuter, uSpotCosInner,
+                                dot(normalize(uSpotDirection), coneDirection));
+        float rangeFade = 1.0 - smoothstep(uSpotRange * 0.7, uSpotRange, distanceToLight);
+        vec3 spotL = -coneDirection;
+        float spotDiffuse = uMatDiffuse * max(dot(N, spotL), 0.0);
+        float spotSpecular = 0.0;
+        if (spotDiffuse > 0.0) {
+          vec3 spotR = reflect(-spotL, N);
+          spotSpecular = uMatSpecular * pow(max(dot(spotR, V), 0.0), uShininess);
+        }
+        color += uSpotColor * cone * rangeFade *
+                 (albedo * spotDiffuse + spotSpecular);
+      }
     }
 
     color += uEmissive;

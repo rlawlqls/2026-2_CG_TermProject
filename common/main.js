@@ -31,7 +31,12 @@
     const map = initMap(renderer);
     const drone = initDrone(renderer);
     const snow = initSnow(renderer);
-    const input = createInput(state, { onReset: () => resetDrone(drone) });
+    const input = createInput(state, {
+      onReset: () => {
+        resetDrone(drone);
+        resetCameraSmoothing();
+      },
+    });
 
     let lastMs = performance.now();
     let fps = 0;
@@ -45,7 +50,7 @@
       updateDrone(drone, input.keys, dt, map.bounds);
       if (state.snowEnabled) updateSnow(snow, dt, drone.position);
 
-      const camera = getCamera(state.cameraMode, drone, map.bounds, canvas.width / canvas.height);
+      const camera = getCamera(state.cameraMode, drone, map.bounds, canvas.width / canvas.height, dt);
       const lighting = getLighting(state.isNight);
       const spotlight = getSpotlight(drone, state.spotlightEnabled);
 
