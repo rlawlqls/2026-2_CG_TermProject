@@ -1,0 +1,233 @@
+'use strict';
+
+// ============================================================================
+// 공통 렌더러 (담당: C)
+// HW2 common/app.js 의 createShader / createProgram / createAttributeBuffer /
+// createTexture / drawSphere 를 Mesh 단위로 재사용할 수 있게 정리했습니다.
+//
+// 계약 (deokjin_park_project_plan.md 7장):
+//   renderer.createMesh(meshData)                 → GPU Mesh 핸들
+//   renderer.loadTexture(url, options)            → Promise<Texture>
+//   renderer.drawMesh(mesh, modelMatrix, material)
+// ============================================================================
+
+// 재질 기본값. drawMesh 에 넘기는 material 객체에서 필요한 값만 덮어씁니다.
+const DEFAULT_MATERIAL = {
+  baseColor: [1, 1, 1],
+  texture: null,      // null 이면 baseColor 만 사용
+  ambient: 1.0,
+  diffuse: 1.0,
+  specular: 0.2,      // 금속처럼 반짝이는 재질은 높게
+  shininess: 16.0,
+  emissive: [0, 0, 0],
+};
+
+function createRenderer(gl) {
+  // ---- HW2 app.js: createShader / createProgram ----------------------------
+  function createShader(type, source) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      const message = gl.getShaderInfoLog(shader);
+      gl.deleteShader(shader);
+      throw new Error(`Shader 컴파일 오류:\n${message}`);
+    }
+
+    return shader;
+  }
+
+  function createProgram(vertexSource, fragmentSource) {
+    const program = gl.createProgram();
+    gl.attachShader(program, createShader(gl.VERTEX_SHADER, vertexSource));
+    gl.attachShader(program, createShader(gl.FRAGMENT_SHADER, fragmentSource));
+    gl.linkProgram(program);
+
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      throw new Error(`Program 연결 오류:\n${gl.getProgramInfoLog(program)}`);
+    }
+
+    return program;
+  }
+
+  const program = createProgram(PHONG_VERTEX_SHADER, PHONG_FRAGMENT_SHADER);
+
+  const attribs = {
+    position: gl.getAttribLocation(program, 'aPosition'),
+    normal: gl.getAttribLocation(program, 'aNormal'),
+    texCoord: gl.getAttribLocation(program, 'aTexCoord'),
+  };
+
+  const uniformNames = [
+    'uModelMatrix', 'uViewProjectionMatrix', 'uNormalMatrix',
+    'uCameraPosition', 'uLightDirection', 'uLightColor',
+    'uAmbientStrength', 'uDiffuseStrength', 'uSpecularStrength',
+    'uBaseColor', 'uUseTexture', 'uTexture',
+    'uMatAmbient', 'uMatDiffuse', 'uMatSpecular', 'uShininess', 'uEmissive',
+    'uSpotEnabled', 'uSpotPosition', 'uSpotDirection',
+    'uSpotCosInner', 'uSpotCosOuter', 'uSpotRange', 'uSpotColor',
+  ];
+  const u = {};
+  uniformNames.forEach((name) => {
+    u[name] = gl.getUniformLocation(program, name);
+  });
+
+  // ---- Mesh ----------------------------------------------------------------
+  function createBuffer(target, data) {
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(target, buffer);
+    gl.bufferData(target, data, gl.STATIC_DRAW);
+    return buffer;
+  }
+
+  function createMesh(meshData) {
+    const vertexCount = meshData.positions.length / 3;
+    if (vertexCount > 65536) {
+      throw new Error(`Mesh 정점 수(${vertexCount})가 Uint16 범위를 넘습니다.`);
+    }
+    return {
+      position: createBuffer(gl.ARRAY_BUFFER, meshData.positions),
+      normal: createBuffer(gl.ARRAY_BUFFER, meshData.normals),
+      uv: createBuffer(gl.ARRAY_BUFFER, meshData.uvs),
+      index: createBuffer(gl.ELEMENT_ARRAY_BUFFER, meshData.indices),
+      indexCount: meshData.indices.length,
+    };
+  }
+
+  function bindAttribute(buffer, location, size) {
+    if (location < 0) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.enableVertexAttribArray(location);
+    gl.vertexAttribPointer(location, size, gl.FLOAT, false, 0, 0);
+  }
+
+  // ---- Texture (HW2 createTexture 기반) -------------------------------------
+  function isPowerOf2(value) {
+    return (value & (value - 1)) === 0;
+  }
+
+  // options.repeat: true 면 REPEAT + Mipmap (2의 거듭제곱 크기 이미지에서만)
+  // 로딩 전에는 material.texture 를 null 로 두면 baseColor 로 그려집니다.
+  function createTextureFromSource(source, options = {}) {
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    // 텍스처 Y축 반전은 이 로더 한 곳에서만 적용합니다 (UV에서 중복 반전 금지).
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    applyTextureParameters(source.width, source.height, options);
+    return texture;
+  }
+
+  function applyTextureParameters(width, height, options) {
+    const pot = isPowerOf2(width) && isPowerOf2(height);
+    if (options.repeat && pot) {
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    } else {
+      if (options.repeat) {
+        console.warn('REPEAT 텍스처는 2의 거듭제곱 크기여야 합니다. CLAMP로 대체합니다.');
+      }
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
+  }
+
+  function loadTexture(url, options = {}) {
+    return new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(createTextureFromSource(image, options));
+      image.onerror = () => reject(new Error(`텍스처 로딩 실패: ${url}`));
+      image.src = url;
+    });
+  }
+
+  // 이미지 파일이 준비되기 전 테스트용 체크무늬 텍스처 (canvas로 생성)
+  function createCheckerTexture(colorA = '#6a9a4a', colorB = '#5a8a3e', size = 64, cells = 8) {
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const cell = size / cells;
+    for (let y = 0; y < cells; y++) {
+      for (let x = 0; x < cells; x++) {
+        ctx.fillStyle = (x + y) % 2 === 0 ? colorA : colorB;
+        ctx.fillRect(x * cell, y * cell, cell, cell);
+      }
+    }
+    return createTextureFromSource(canvas, { repeat: true });
+  }
+
+  // ---- Frame ---------------------------------------------------------------
+  let viewProjectionMatrix = identity();
+
+  // 매 프레임 시작 시 한 번: 카메라·조명·탐조등 uniform 설정
+  function beginFrame(camera, lighting, spotlight) {
+    gl.useProgram(program);
+    viewProjectionMatrix = multiply(camera.projection, camera.view);
+    gl.uniformMatrix4fv(u.uViewProjectionMatrix, false, viewProjectionMatrix);
+    gl.uniform3fv(u.uCameraPosition, camera.eye);
+
+    gl.uniform3fv(u.uLightDirection, normalize(lighting.direction));
+    gl.uniform3fv(u.uLightColor, lighting.color);
+    gl.uniform1f(u.uAmbientStrength, lighting.ambient);
+    gl.uniform1f(u.uDiffuseStrength, lighting.diffuse);
+    gl.uniform1f(u.uSpecularStrength, lighting.specular);
+
+    gl.uniform1i(u.uSpotEnabled, spotlight.enabled ? 1 : 0);
+    if (spotlight.enabled) {
+      gl.uniform3fv(u.uSpotPosition, spotlight.position);
+      gl.uniform3fv(u.uSpotDirection, spotlight.direction);
+      gl.uniform1f(u.uSpotCosInner, Math.cos(spotlight.innerAngle));
+      gl.uniform1f(u.uSpotCosOuter, Math.cos(spotlight.outerAngle));
+      gl.uniform1f(u.uSpotRange, spotlight.range);
+      gl.uniform3fv(u.uSpotColor, spotlight.color);
+    }
+  }
+
+  function drawMesh(mesh, modelMatrix, material = {}) {
+    const m = { ...DEFAULT_MATERIAL, ...material };
+
+    bindAttribute(mesh.position, attribs.position, 3);
+    bindAttribute(mesh.normal, attribs.normal, 3);
+    bindAttribute(mesh.uv, attribs.texCoord, 2);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.index);
+
+    gl.uniformMatrix4fv(u.uModelMatrix, false, modelMatrix);
+    gl.uniformMatrix3fv(u.uNormalMatrix, false, normalMatrix(modelMatrix));
+
+    gl.uniform3fv(u.uBaseColor, m.baseColor);
+    gl.uniform1i(u.uUseTexture, m.texture ? 1 : 0);
+    if (m.texture) {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, m.texture);
+      gl.uniform1i(u.uTexture, 0);
+    }
+    gl.uniform1f(u.uMatAmbient, m.ambient);
+    gl.uniform1f(u.uMatDiffuse, m.diffuse);
+    gl.uniform1f(u.uMatSpecular, m.specular);
+    gl.uniform1f(u.uShininess, m.shininess);
+    gl.uniform3fv(u.uEmissive, m.emissive);
+
+    gl.drawElements(gl.TRIANGLES, mesh.indexCount, gl.UNSIGNED_SHORT, 0);
+  }
+
+  return {
+    gl,
+    program,
+    createProgram,   // 눈 입자 등 별도 셰이더가 필요할 때 사용
+    createMesh,
+    loadTexture,
+    createCheckerTexture,
+    beginFrame,
+    drawMesh,
+    getViewProjectionMatrix: () => viewProjectionMatrix,
+  };
+}
+
+window.createRenderer = createRenderer;
