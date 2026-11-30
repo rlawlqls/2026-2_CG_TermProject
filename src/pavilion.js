@@ -240,7 +240,7 @@ function islandEntranceGap(site, entrance, railRadius) {
 // 반환: { frame, handrail, lantern, roof } 재질별 Mesh 데이터 조각 목록
 function createIslandRailMeshData(site) {
   const s = PAVILION_SETTINGS;
-  const parts = createBridgeRailParts();
+  const parts = { ...createBridgeRailParts(), glow: createBridgeBuilder() };   // glow: 등갓 아래 바닥 빛 웅덩이
   const [cx, cz] = site.center;
   const railRadius = site.radius - s.railInset;
   const pointAt = (angle) => [cx + Math.cos(angle) * railRadius, cz + Math.sin(angle) * railRadius];
@@ -277,6 +277,11 @@ function createIslandRailMeshData(site) {
     for (let i = 0; i < count; i++) {
       appendBridgeRailSpan(parts, posts[i], posts[(i + 1) % posts.length], s.platformTop, s.platformTop);
     }
+    // 등갓 빛 웅덩이: 난간에서 섬 안쪽으로 다리와 같은 폭, 바깥은 섬 가장자리 바로 안쪽까지
+    const ringAt = (radius) => angles.map((angle) => [cx + Math.cos(angle) * radius, cz + Math.sin(angle) * radius]);
+    const poolWidth = BRIDGE_SETTINGS.poolOuter - BRIDGE_SETTINGS.poolInner;
+    appendBridgeGlowStrip(parts.glow, ringAt(railRadius - poolWidth + s.railInset), ringAt(site.radius - 0.03),
+      angles.map(() => s.platformTop), closed);
   });
   // 다리 난간 끝 기둥이 이 기둥들 옆에 또 서지 않도록 위치를 site 에 남겨 둔다 (map.js → createBridgeMeshData fixedPosts)
   // 입구 양옆 끝 기둥은 snapRadius 를 주어 다리 난간 끝이 조금 떨어져 있어도 이 기둥으로 이어지게 한다.
