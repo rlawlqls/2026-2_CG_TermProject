@@ -471,17 +471,32 @@ function createPavilionRoofMeshData(footprint, center, wallTop) {
     builder.indices.push(base, base + 1, base + 2);
   }
 
-  // 처마 밑면: 아래에서 올려다볼 때 지붕이 종이처럼 보이지 않도록 평평한 판으로 막는다.
+  // 윗면만 들고, 아랫선은 벽 상단과 겹치게 내려 지붕이 떠 보이지 않게 한다.
+  // 윗면과 밑면 사이는 아래의 처마 앞면으로 막아 하나의 지붕으로 연결한다.
   const eave = rings[0];
-  const underY = wallTop + 0.04;
+  const underY = wallTop - 0.07;
+  const underside = eave.map(([x, , z]) => [x, underY, z]);
   const underBase = builder.positions.length / 3;
-  eave.forEach(([x, , z]) => {
-    builder.positions.push(x, underY, z);
+  underside.forEach(([x, y, z]) => {
+    builder.positions.push(x, y, z);
     builder.normals.push(0, -1, 0);
     builder.uvs.push(0, 0);
   });
   triangulatePolygon(eave.map(([x, , z]) => [x, z]))
     .forEach((index) => builder.indices.push(underBase + index));
+
+  // 처마 테두리까지 막아 윗면과 밑면 사이로 하늘이 비치지 않게 한다.
+  eave.forEach((top0, index) => {
+    const next = (index + 1) % eave.length;
+    const top1 = eave[next];
+    const bottom0 = underside[index];
+    const bottom1 = underside[next];
+    const normal = normalize(cross(
+      [top1[0] - top0[0], top1[1] - top0[1], top1[2] - top0[2]],
+      [bottom0[0] - top0[0], bottom0[1] - top0[1], bottom0[2] - top0[2]]
+    ));
+    pushPavilionQuad(builder, [top0, top1, bottom1, bottom0], normal);
+  });
 
   // 꼭대기 절병통(장식)
   appendPavilionCube(builder, cube, multiply(

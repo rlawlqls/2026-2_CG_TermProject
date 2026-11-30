@@ -554,6 +554,33 @@ function createHanokRoofMeshData(feature) {
     indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
 
+  // 일반 한옥과 출입문 지붕에도 얇은 처마 두께를 주고 건물 상단과 살짝 겹친다.
+  // 지붕이 단일 면으로 떠 보이거나 아래층과 분리되어 보이는 현상을 막는다.
+  const undersideY = lowerY - 0.12;
+  const undersideBase = positions.length / 3;
+  lowerRing.forEach(([x, z]) => {
+    positions.push(x, undersideY, z);
+    normals.push(0, -1, 0);
+    uvs.push((x - center[0]) / 20 + 0.5, (z - center[1]) / 20 + 0.5);
+  });
+  triangulatePolygon(lowerRing).forEach((index) => indices.push(undersideBase + index));
+
+  for (let i = 0; i < lowerRing.length; i++) {
+    const [x0, z0] = lowerRing[i];
+    const [x1, z1] = lowerRing[(i + 1) % lowerRing.length];
+    const normal = normalize([z1 - z0, 0, x0 - x1]);
+    const base = positions.length / 3;
+    positions.push(
+      x0, lowerY, z0,
+      x1, lowerY, z1,
+      x1, undersideY, z1,
+      x0, undersideY, z0
+    );
+    for (let vertex = 0; vertex < 4; vertex++) normals.push(...normal);
+    uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+
   const topBase = positions.length / 3;
   upperRing.forEach(([x, z]) => {
     positions.push(x, upperY, z);
