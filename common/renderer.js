@@ -23,6 +23,7 @@ const DEFAULT_MATERIAL = {
   opacity: 1.0,
   beam: false,
   beamSoft: false,    // 가로등 빛 기둥 (C): beam 과 함께 true
+  decalFade: [0, 0],  // 바닥 빛 판 거리 페이드 [시작, 끝] (C). [0, 0] 이면 사용 안 함
 };
 
 function createRenderer(gl) {
@@ -73,6 +74,8 @@ function createRenderer(gl) {
     'uSpotEnabled', 'uSpotPosition', 'uSpotDirection',
     'uSpotCosInner', 'uSpotCosOuter', 'uSpotRange', 'uSpotColor',
     'uLampCount', 'uLampPositions', 'uLampColor', 'uLampIntensity', 'uLampRadius', 'uLampRange',
+    'uBridgeLightCount', 'uBridgeLights', 'uBridgeLightColor', 'uBridgeLightIntensity',
+    'uBridgeLightRadius', 'uBridgeLightRange', 'uDecalFade',
   ];
   const u = {};
   uniformNames.forEach((name) => {
@@ -249,8 +252,22 @@ function createRenderer(gl) {
     gl.uniform1f(u.uLampRange, lamps.range);
   }
 
-  // 매 프레임 시작 시 한 번: 카메라·조명·탐조등·가로등 uniform 설정
-  function beginFrame(camera, lighting, spotlight, lampLights) {
+  // 다리 등갓·발밑 조명 점광원 (C). bridge.js getBridgeLights 가 카메라에서 가까운 것만 골라 넘깁니다.
+  function setBridgeLights(lights) {
+    if (!lights || lights.count === 0) {
+      gl.uniform1i(u.uBridgeLightCount, 0);
+      return;
+    }
+    gl.uniform1i(u.uBridgeLightCount, lights.count);
+    gl.uniform4fv(u.uBridgeLights, lights.positions);
+    gl.uniform3fv(u.uBridgeLightColor, lights.color);
+    gl.uniform1f(u.uBridgeLightIntensity, lights.intensity);
+    gl.uniform1f(u.uBridgeLightRadius, lights.radius);
+    gl.uniform1f(u.uBridgeLightRange, lights.range);
+  }
+
+  // 매 프레임 시작 시 한 번: 카메라·조명·탐조등·가로등·다리 등 uniform 설정
+  function beginFrame(camera, lighting, spotlight, lampLights, bridgeLights = null) {
     frameLighting = lighting;
     gl.useProgram(program);
     viewProjectionMatrix = multiply(camera.projection, camera.view);
@@ -276,6 +293,7 @@ function createRenderer(gl) {
     }
 
     setLampLights(lampLights, camera.eye);
+    setBridgeLights(bridgeLights);
   }
 
   function drawMesh(mesh, modelMatrix, material = {}) {
@@ -304,6 +322,7 @@ function createRenderer(gl) {
     gl.uniform1i(u.uBeamMode, m.beam ? 1 : 0);
     gl.uniform1i(u.uBeamSoft, m.beamSoft ? 1 : 0);
     gl.uniform1f(u.uOpacity, m.opacity);
+    gl.uniform2fv(u.uDecalFade, m.decalFade);
 
     if (m.opacity < 1) {
       // 투명 메시를 불투명 지오메트리 뒤에 그리되 깊이 테스트는 유지합니다.

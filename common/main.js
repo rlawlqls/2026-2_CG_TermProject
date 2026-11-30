@@ -143,7 +143,9 @@
         return;
       }
 
-      renderer.beginFrame(camera, lighting, spotlight, lampLights);
+      // 다리 등갓·발밑 조명 중 카메라에서 가까운 것을 실제 점광원으로 (C, bridge.js)
+      const bridgeLights = getBridgeLights(getBridgeLightGroups(map), lighting, camera.eye);
+      renderer.beginFrame(camera, lighting, spotlight, lampLights, bridgeLights);
       drawMap(renderer, map);
       drawIsland(renderer, island, map);   // 떠 있는 섬 몸체 (C)
       // 1인칭 시점에서는 카메라가 드론 코 앞에 있어 몸체·로터가 화면을 가리므로 드론을 그리지 않음 (C)

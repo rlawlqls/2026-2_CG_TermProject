@@ -77,6 +77,21 @@ const PHONG_FRAGMENT_SHADER = `
   uniform float uLampRadius;                       // 기준 거리: 이 거리에서 빛이 절반
   uniform float uLampRange;                        // 이 거리 밖은 빛이 0
 
+  // ---- 다리 등갓·발밑 조명 점광원 (C) ----
+  // 등은 수백 개라 카메라에서 가까운 것만(renderer.js 가 골라 보냄) 실제 조명으로 계산합니다.
+  // 가로등과 같은 감쇠식을 쓰되, 작은 등이라 radius·range 가 짧습니다. w = 등마다 세기 배율(발밑 조명은 약하게).
+  #define MAX_BRIDGE_LIGHTS 48
+  uniform int uBridgeLightCount;
+  uniform vec4 uBridgeLights[MAX_BRIDGE_LIGHTS];   // xyz: world 위치, w: 세기 배율
+  uniform vec3 uBridgeLightColor;
+  uniform float uBridgeLightIntensity;
+  uniform float uBridgeLightRadius;
+  uniform float uBridgeLightRange;
+
+  // 바닥 빛 판(가산 혼합)의 거리 페이드: 카메라 거리 x 이하 0 → y 이상 1. y = 0 이면 사용 안 함.
+  // 가까운 곳은 점광원이 실제로 비추므로 가짜 빛 판과 겹치지 않게 합니다.
+  uniform vec2 uDecalFade;
+
   varying vec3 vWorldPosition;
   varying vec3 vNormal;
   varying vec2 vTexCoord;
@@ -107,29 +122,43 @@ const PHONG_FRAGMENT_SHADER = `
   //   fade    = 1 − smoothstep(range × 0.3, range, d)   … 탐조등처럼 끝부분을 smoothstep 으로 소멸
   // 을 곱해서 씁니다. fade 는 range 의 30% 지점부터 길게 서서히 줄어 range 에서 0이 되므로
   // 빛 웅덩이의 테두리가 보이지 않고 주변 어둠에 녹아듭니다. (range 밖 등은 계산 생략)
+  // 점광원 하나의 빛 (색·세기 곱하기 전). 가로등·다리 등 공용.
+  vec3 pointLight(vec3 toLight, vec3 N, vec3 V, vec3 albedo, float radius, float range) {
+    // 수평 거리만으로 먼저 걸러서, 먼 등은 length() 계산도 하지 않습니다.
+    if (abs(toLight.x) > range || abs(toLight.z) > range) return vec3(0.0);
+    float dist = length(toLight);
+    if (dist >= range || dist < 0.001) return vec3(0.0);
+
+    vec3 L = toLight / dist;
+    float nDotL = max(dot(N, L), 0.0);
+    if (nDotL <= 0.0) return vec3(0.0);   // 빛을 등진 면
+
+    float ratio = dist / radius;
+    float falloff = 1.0 / (1.0 + ratio * ratio);
+    float fade = 1.0 - smoothstep(range * 0.3, range, dist);
+
+    vec3 R = reflect(-L, N);
+    float specular = uMatSpecular * pow(max(dot(R, V), 0.0), uShininess);
+    return falloff * fade * (albedo * uMatDiffuse * nDotL + specular);
+  }
+
   vec3 lampLighting(vec3 N, vec3 V, vec3 albedo) {
     vec3 sum = vec3(0.0);
     for (int i = 0; i < MAX_LAMP_LIGHTS; i++) {
       if (i >= uLampCount) break;
-      vec3 toLamp = uLampPositions[i] - vWorldPosition;
-      // 수평 거리만으로 먼저 걸러서, 먼 등은 length() 계산도 하지 않습니다.
-      if (abs(toLamp.x) > uLampRange || abs(toLamp.z) > uLampRange) continue;
-      float dist = length(toLamp);
-      if (dist >= uLampRange || dist < 0.001) continue;
-
-      vec3 L = toLamp / dist;
-      float nDotL = max(dot(N, L), 0.0);
-      if (nDotL <= 0.0) continue;   // 빛을 등진 면
-
-      float ratio = dist / uLampRadius;
-      float falloff = 1.0 / (1.0 + ratio * ratio);
-      float fade = 1.0 - smoothstep(uLampRange * 0.3, uLampRange, dist);
-
-      vec3 R = reflect(-L, N);
-      float specular = uMatSpecular * pow(max(dot(R, V), 0.0), uShininess);
-      sum += falloff * fade * (albedo * uMatDiffuse * nDotL + specular);
+      sum += pointLight(uLampPositions[i] - vWorldPosition, N, V, albedo, uLampRadius, uLampRange);
     }
     return sum * toLinear(uLampColor) * uLampIntensity;
+  }
+
+  vec3 bridgeLighting(vec3 N, vec3 V, vec3 albedo) {
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < MAX_BRIDGE_LIGHTS; i++) {
+      if (i >= uBridgeLightCount) break;
+      vec4 light = uBridgeLights[i];
+      sum += light.w * pointLight(light.xyz - vWorldPosition, N, V, albedo, uBridgeLightRadius, uBridgeLightRange);
+    }
+    return sum * toLinear(uBridgeLightColor) * uBridgeLightIntensity;
   }
 
   void main() {
@@ -164,7 +193,11 @@ const PHONG_FRAGMENT_SHADER = `
       // 바닥 위에 살짝 띄운 판에 그리며, 빛 모양(가운데 진하고 가장자리 0)은 텍스처 알파가 정합니다.
       // 가산 혼합(SRC_ALPHA, ONE)이라 화면에 더해지는 빛 = uEmissive × uOpacity × 알파.
       // 점광원 수 제한(MAX_LAMP_LIGHTS) 없이 등갓 수백 개의 바닥 빛을 한 번에 그릴 수 있습니다.
-      gl_FragColor = vec4(uEmissive, uOpacity * texture2D(uTexture, vTexCoord).a);
+      float decalFade = 1.0;
+      if (uDecalFade.y > 0.0) {
+        decalFade = smoothstep(uDecalFade.x, uDecalFade.y, length(uCameraPosition - vWorldPosition));
+      }
+      gl_FragColor = vec4(uEmissive, uOpacity * decalFade * texture2D(uTexture, vTexCoord).a);
       return;
     }
 
@@ -217,6 +250,9 @@ const PHONG_FRAGMENT_SHADER = `
 
     if (uLampCount > 0) {
       color += lampLighting(N, V, albedo);
+    }
+    if (uBridgeLightCount > 0) {
+      color += bridgeLighting(N, V, albedo);
     }
 
     color += toLinear(uEmissive);

@@ -181,6 +181,13 @@ const WATER_FRAGMENT_SHADER = `
   uniform float uLampSpecular;
   uniform float uLampShininess;
   uniform vec3 uLampColor;
+  // 다리 등갓·발밑 조명 (bridge.js getBridgeLights 가 카메라에서 가까운 것을 골라 줌). w = 세기 배율
+  uniform vec4 uBridgeLights[24];
+  uniform int uBridgeLightCount;
+  uniform float uBridgeLightStrength;
+  uniform float uBridgeLightSpecular;
+  uniform float uBridgeLightShininess;
+  uniform vec3 uBridgeLightColor;
   uniform vec3 uEye;
   uniform vec3 uLightDirection;
   uniform vec3 uLightColor;
@@ -284,6 +291,19 @@ const WATER_FRAGMENT_SHADER = `
         float lit=max(dot(N,lampL),0.0)*0.65*uLampStrength/(1.0+0.09*d*d);
         float reflection=glint(lampL,N,V,uLampShininess)*uLampSpecular/(1.0+0.012*d*d);
         color+=linear(uLampColor)*(albedo*lit+vec3(reflection));
+      }
+    }
+    // 다리 등: 가로등과 같은 원리. 작고 낮은 등이라 수면을 밝히는 빛은 아주 빨리 감쇠하고,
+    // 물결에 비친 등불 상(glint)은 더 날카롭게(shininess 높게) — 물결마다 반짝이는 세로 줄무늬로 보입니다.
+    for(int i=0;i<24;i++) {
+      if(i<uBridgeLightCount) {
+        vec4 bl=uBridgeLights[i];
+        vec3 delta=bl.xyz-vPosition;
+        float d=length(delta);
+        vec3 bL=delta/max(d,0.001);
+        float lit=max(dot(N,bL),0.0)*0.65*uBridgeLightStrength*bl.w/(1.0+0.8*d*d);
+        float reflection=glint(bL,N,V,uBridgeLightShininess)*uBridgeLightSpecular*bl.w/(1.0+0.02*d*d);
+        color+=linear(uBridgeLightColor)*(albedo*lit+vec3(reflection));
       }
     }
     gl_FragColor=vec4(pow(max(color,vec3(0.0)),vec3(1.0/2.2)),
@@ -399,7 +419,9 @@ function initWater(renderer,lakeData,surfaceData=null) {
     'uWaterColor','uLampPositions[0]','uLampCount','uLampStrength',
     'uEye','uLightDirection','uLightColor','uAmbient','uDiffuse',
     'uSpotEnabled','uSpotPosition','uSpotDirection','uSpotColor','uSpotRange','uSpotAngles',
-    'uRipple','uNormalMap','uEnvironment'].forEach(name=>uniforms[name]=gl.getUniformLocation(program,name));
+    'uRipple','uNormalMap','uEnvironment',
+    'uBridgeLights[0]','uBridgeLightCount','uBridgeLightStrength','uBridgeLightSpecular','uBridgeLightShininess',
+    'uBridgeLightColor'].forEach(name=>uniforms[name]=gl.getUniformLocation(program,name));
   return {program,attributes,uniforms,mesh:renderer.createMesh(surfaceData||createWaterMeshData(lakeData)),
     textures:createWaterTextures(gl),environment:gl.createTexture(),environmentKey:null};
 }
@@ -451,6 +473,17 @@ function drawWater(renderer,map,camera,lighting,spotlight,time) {
     gl.uniform1i(u.uLampCount,lamps.length);
     gl.uniform1f(u.uLampStrength,WATER_SETTINGS.lampStrength*lighting.lampEmissive);
     if(lamps.length) gl.uniform3fv(u['uLampPositions[0]'],new Float32Array(lamps.flatMap(([x,z])=>[x,WATER_SETTINGS.lampHeight,z])));
+    // 다리 등 반사 (C, bridge.js): 카메라에서 가까운 등 waterLights 개
+    const bridgeLights=typeof getBridgeLights==='function'
+      ? getBridgeLights(getBridgeLightGroups(map),lighting,camera.eye,BRIDGE_SETTINGS.waterLights) : {count:0};
+    gl.uniform1i(u.uBridgeLightCount,bridgeLights.count);
+    if(bridgeLights.count) {
+      gl.uniform4fv(u['uBridgeLights[0]'],bridgeLights.positions);
+      gl.uniform3fv(u.uBridgeLightColor,BRIDGE_SETTINGS.lightColor);
+      gl.uniform1f(u.uBridgeLightStrength,BRIDGE_SETTINGS.waterLightStrength*lighting.lampEmissive);
+      gl.uniform1f(u.uBridgeLightSpecular,BRIDGE_SETTINGS.waterLightSpecular*lighting.lampEmissive);
+      gl.uniform1f(u.uBridgeLightShininess,BRIDGE_SETTINGS.waterLightShininess);
+    }
     gl.uniform3fv(u.uEye,camera.eye); gl.uniform3fv(u.uLightDirection,lighting.direction);
     gl.uniform3fv(u.uLightColor,lighting.color);
     gl.uniform3fv(u.uAmbient,lighting.skyAmbient.map(v=>Math.pow(v,2.2)*lighting.ambient));
