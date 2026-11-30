@@ -1,85 +1,177 @@
 'use strict';
 
 // ============================================================================
-// 맵 생성 및 배치 (담당: A)
-// 계약: initMap(renderer) → map,  drawMap(renderer, map)
-//       map.bounds = { minX, maxX, minZ, maxZ } 를 드론·카메라와 공유
-//
-// 좌표계: 오른손 좌표계, X=동쪽, Y=위쪽, Z=남쪽(북쪽은 -Z), 1 world unit = 축소 후 1m
-//
-// 아래 내용은 동작 확인용 임시 배치입니다. 실제 지도 데이터로 교체하세요.
-// TODO(A): assets/map/ 의 로컬 좌표 데이터로 지면·연못·산책로 Mesh 생성
-// TODO(A): 건축물·다리·나무·가로등 배치, 잔디·보도·외벽 텍스처 적용
+// 덕진공원 지면·호수 (담당: A)
+// - assets/map/deokjin-map-local.json의 bounds와 덕진호수 polygon 사용
+// - 이번 단계에서는 산책로·건물·나무·가로등을 그리지 않음
 // ============================================================================
+
+const DEOKJIN_MAP_DATA_URL = 'assets/map/deokjin-map-local.json';
+const INITIAL_MAP_BOUNDS = {
+  minX: -204.426,
+  maxX: 172.636,
+  minZ: -136.851,
+  maxZ: 142.956,
+};
+
+function polygonSignedArea(points) {
+  let area = 0;
+  for (let i = 0; i < points.length; i++) {
+    const [x0, z0] = points[i];
+    const [x1, z1] = points[(i + 1) % points.length];
+    area += x0 * z1 - x1 * z0;
+  }
+  return area * 0.5;
+}
+
+function pointInTriangle(point, a, b, c) {
+  const cross = (p0, p1, p2) =>
+    (p1[0] - p0[0]) * (p2[1] - p0[1])
+    - (p1[1] - p0[1]) * (p2[0] - p0[0]);
+  const ab = cross(a, b, point);
+  const bc = cross(b, c, point);
+  const ca = cross(c, a, point);
+  const hasNegative = ab < -1e-6 || bc < -1e-6 || ca < -1e-6;
+  const hasPositive = ab > 1e-6 || bc > 1e-6 || ca > 1e-6;
+  return !(hasNegative && hasPositive);
+}
+
+// Simple polygon ear clipping. Input is [x, z] without a repeated closing point.
+function triangulatePolygon(points) {
+  const remaining = points.map((_, index) => index);
+  if (polygonSignedArea(points) < 0) remaining.reverse();
+
+  const indices = [];
+  let attemptsWithoutClip = 0;
+  while (remaining.length > 3) {
+    let clipped = false;
+    for (let i = 0; i < remaining.length; i++) {
+      const previous = remaining[(i + remaining.length - 1) % remaining.length];
+      const current = remaining[i];
+      const next = remaining[(i + 1) % remaining.length];
+      const a = points[previous];
+      const b = points[current];
+      const c = points[next];
+      const turn = (b[0] - a[0]) * (c[1] - b[1])
+        - (b[1] - a[1]) * (c[0] - b[0]);
+      if (turn <= 1e-6) continue;
+
+      const containsPoint = remaining.some((candidate) =>
+        candidate !== previous
+        && candidate !== current
+        && candidate !== next
+        && pointInTriangle(points[candidate], a, b, c));
+      if (containsPoint) continue;
+
+      // XZ 평면에서 +Y를 바라보는 CCW가 되도록 순서를 뒤집는다.
+      indices.push(previous, next, current);
+      remaining.splice(i, 1);
+      clipped = true;
+      attemptsWithoutClip = 0;
+      break;
+    }
+
+    if (!clipped && ++attemptsWithoutClip > points.length) {
+      throw new Error('덕진호수 외곽선을 삼각형으로 분할하지 못했습니다.');
+    }
+  }
+
+  indices.push(remaining[0], remaining[2], remaining[1]);
+  return indices;
+}
+
+function createLakeMeshData(rawRing) {
+  const ring = rawRing.map(([x, z]) => [x, z]);
+  const first = ring[0];
+  const last = ring[ring.length - 1];
+  if (first[0] === last[0] && first[1] === last[1]) ring.pop();
+  if (ring.length < 3) throw new Error('덕진호수 polygon의 정점이 부족합니다.');
+
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const minX = Math.min(...ring.map(([x]) => x));
+  const maxX = Math.max(...ring.map(([x]) => x));
+  const minZ = Math.min(...ring.map(([, z]) => z));
+  const maxZ = Math.max(...ring.map(([, z]) => z));
+
+  ring.forEach(([x, z]) => {
+    positions.push(x, 0, z);
+    normals.push(0, 1, 0);
+    uvs.push((x - minX) / (maxX - minX), (z - minZ) / (maxZ - minZ));
+  });
+
+  return {
+    positions: new Float32Array(positions),
+    normals: new Float32Array(normals),
+    uvs: new Float32Array(uvs),
+    indices: new Uint16Array(triangulatePolygon(ring)),
+  };
+}
 
 function initMap(renderer) {
   const map = {
-    bounds: { minX: -100, maxX: 100, minZ: -100, maxZ: 100 },
+    bounds: { ...INITIAL_MAP_BOUNDS },
     meshes: {
-      ground: renderer.createMesh(createPlane(20)),   // 텍스처 20×20 반복
-      cube: renderer.createMesh(createCube()),
-      sphere: renderer.createMesh(createSphere(12, 12)),
-      cylinder: renderer.createMesh(createCylinder(12)),
+      ground: renderer.createMesh(createPlane(32)),
+      lake: null,
     },
     textures: {
-      // 임시 체크무늬. 예: renderer.loadTexture('assets/textures/grass.png', { repeat: true })
-      grass: renderer.createCheckerTexture(),
+      grass: renderer.createCheckerTexture('#668f43', '#759f4e'),
     },
-    // 같은 Mesh 를 서로 다른 Model Matrix 로 재사용 (나무 예시)
-    trees: [
-      [-20, -15], [-28, -5], [-15, 10], [25, 20], [30, -25], [10, -30],
-    ],
+    dataLoaded: false,
+    loadError: null,
   };
 
-  // 실제 이미지 텍스처 로딩 예시 (파일을 넣은 뒤 주석 해제)
-  // renderer.loadTexture('assets/textures/grass.png', { repeat: true })
-  //   .then((texture) => { map.textures.grass = texture; })
-  //   .catch(console.error);
+  fetch(DEOKJIN_MAP_DATA_URL)
+    .then((response) => {
+      if (!response.ok) throw new Error(`지도 데이터 로딩 실패: HTTP ${response.status}`);
+      return response.json();
+    })
+    .then((data) => {
+      const lake = data.water.find((feature) => feature.id === 'relation/6955387')
+        || data.water[0];
+      if (!lake || lake.geometryType !== 'Polygon') {
+        throw new Error('덕진호수 polygon을 지도 데이터에서 찾지 못했습니다.');
+      }
+      map.bounds = { ...data.metadata.bounds };
+      map.meshes.lake = renderer.createMesh(createLakeMeshData(lake.coordinates[0]));
+      map.dataLoaded = true;
+    })
+    .catch((error) => {
+      map.loadError = error;
+      console.error(error);
+    });
 
   return map;
 }
 
 function drawMap(renderer, map) {
-  const { ground, cube, sphere, cylinder } = map.meshes;
-  const b = map.bounds;
+  const bounds = map.bounds;
+  const centerX = (bounds.minX + bounds.maxX) * 0.5;
+  const centerZ = (bounds.minZ + bounds.maxZ) * 0.5;
+  const halfWidth = (bounds.maxX - bounds.minX) * 0.5;
+  const halfDepth = (bounds.maxZ - bounds.minZ) * 0.5;
 
-  // 지면: Plane(-1~1)을 맵 크기로 확대
   renderer.drawMesh(
-    ground,
-    scaling((b.maxX - b.minX) / 2, 1, (b.maxZ - b.minZ) / 2),
-    { texture: map.textures.grass, specular: 0.05 }
+    map.meshes.ground,
+    multiply(translation(centerX, -0.08, centerZ), scaling(halfWidth, 1, halfDepth)),
+    { texture: map.textures.grass, specular: 0.04 }
   );
 
-  // 임시 건물 (예: 연화정 도서관 자리)
-  renderer.drawMesh(
-    cube,
-    multiply(translation(0, 4, -20), scaling(8, 4, 6)),
-    { baseColor: [0.85, 0.8, 0.7], specular: 0.1 }
-  );
-
-  // 임시 연못 (납작한 원기둥) — 물은 Specular 강하게
-  renderer.drawMesh(
-    cylinder,
-    multiply(translation(20, 0.05, 5), scaling(15, 0.05, 10)),
-    { baseColor: [0.2, 0.45, 0.7], specular: 0.9, shininess: 64 }
-  );
-
-  // B's simple bridge is placed over the temporary pond.
-  drawBridge(renderer, map.meshes);
-
-  // 나무: 줄기(Cylinder) + 잎(Sphere)
-  map.trees.forEach(([x, z]) => {
+  if (map.meshes.lake) {
     renderer.drawMesh(
-      cylinder,
-      multiply(translation(x, 1.5, z), scaling(0.3, 1.5, 0.3)),
-      { baseColor: [0.45, 0.3, 0.18] }
+      map.meshes.lake,
+      translation(0, 0.02, 0),
+      {
+        baseColor: [0.12, 0.42, 0.62],
+        ambient: 0.75,
+        diffuse: 0.8,
+        specular: 0.95,
+        shininess: 72,
+      }
     );
-    renderer.drawMesh(
-      sphere,
-      multiply(translation(x, 4, z), scaling(1.8)),
-      { baseColor: [0.25, 0.55, 0.25], specular: 0.05 }
-    );
-  });
+  }
 }
 
 window.initMap = initMap;
