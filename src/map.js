@@ -109,14 +109,14 @@ function createLakeMeshData(rawRing) {
   };
 }
 
-function getPathWidth(feature) {
-  switch (feature.highway) {
-    case 'service': return 4.0;
-    case 'pedestrian': return 3.5;
-    case 'footway': return 2.4;
-    case 'path': return 2.0;
-    default: return 2.2;
-  }
+// 산책로 폭은 모두 같게 한다. (C: 사용자 요청)
+// 예전에는 OSM highway 종류별로 service 4.0 / pedestrian 3.5 / footway 2.4 / path 2.0 이었는데,
+// 공원 안에서는 같은 산책로가 종류만 다르게 태그된 경우가 많아 이어지는 길의 폭이 갑자기 바뀌어 보였다.
+// 전체 길이의 약 90%를 차지하는 footway 폭(2.4)으로 통일한다. (가로등은 중심선에서 1.7 떨어져 길 밖에 섬)
+const PATH_WIDTH = 2.4;
+
+function getPathWidth() {
+  return PATH_WIDTH;
 }
 
 function isPointInsidePolygon([x, z], ring) {
@@ -212,45 +212,102 @@ function createLampPlacements(data, lakeRing, treePlacements) {
 }
 
 // OSM의 중심선 좌표를 좌우로 넓혀 폭이 있는 띠 형태 Mesh로 만든다.
-// 교차로나 복잡한 접합부는 다음 단계에서 다듬고, 여기서는 선분별 사각형을 사용한다.
+// 선분마다 사각형을 만들고, 꺾이는 점·다른 길과 만나는 점에는 길 폭과 같은 원판을 깔아 이음매를 메운다.
+//   - 선분 사각형만 쓰면 꺾인 곳 바깥쪽에 쐐기 모양 틈이 생기고, 다른 길에 닿는 끝은 네모나게 잘려
+//     상대 길 폭을 다 덮지 못한다. 원판(반지름 = 길 폭의 절반)은 어느 방향으로 꺾여도 틈을 메운다.
+//   - 텍스처 좌표를 선분 방향 기준이 아니라 world 좌표(x, z)로 주어, 사각형·원판이 겹치는 곳도
+//     같은 위치에 같은 무늬가 나와 이음선이 보이지 않는다.
+//   - 막다른 끝(다른 길과 만나지 않는 끝, 섬 가장자리에서 잘린 끝)에는 원판을 깔지 않는다.
+// (C: 사용자 요청으로 길 이음매 정리)
+const PATH_TEXTURE_SIZE = 3;   // 텍스처 한 장이 덮는 world 크기
+const PATH_JOINT_SEGMENTS = 12;
+
 function createPathMeshData(pathFeatures) {
   const positions = [];
   const normals = [];
   const uvs = [];
   const indices = [];
+  const pushVertex = (x, z) => {
+    positions.push(x, 0, z);
+    normals.push(0, 1, 0);
+    uvs.push(x / PATH_TEXTURE_SIZE, z / PATH_TEXTURE_SIZE);
+  };
 
+  // 모든 길의 꼭짓점이 몇 번 쓰였는지 센다. OSM 에서 길끼리 만나는 곳은 같은 좌표(node)를 공유한다.
+  const pointKey = ([x, z]) => `${x.toFixed(2)},${z.toFixed(2)}`;
+  const polylinesOf = (feature) => (feature.geometryType === 'Polygon'
+    ? feature.coordinates
+    : [feature.coordinates]);
+  const useCount = new Map();
   pathFeatures.forEach((feature) => {
-    const polylines = feature.geometryType === 'Polygon'
-      ? feature.coordinates
-      : [feature.coordinates];
-    const halfWidth = getPathWidth(feature) * 0.5;
+    polylinesOf(feature).forEach((points) => {
+      points.forEach((p) => useCount.set(pointKey(p), (useCount.get(pointKey(p)) || 0) + 1));
+    });
+  });
 
-    polylines.forEach((points) => {
-      let distanceOffset = 0;
-      for (let i = 0; i < points.length - 1; i++) {
-        const [x0, z0] = points[i];
-        const [x1, z1] = points[i + 1];
-        const dx = x1 - x0;
-        const dz = z1 - z0;
-        const length = Math.hypot(dx, dz);
-        if (length < 1e-5) continue;
+  const addJoint = ([cx, cz], radius) => {
+    const center = positions.length / 3;
+    pushVertex(cx, cz);
+    for (let k = 0; k < PATH_JOINT_SEGMENTS; k++) {
+      const a = k / PATH_JOINT_SEGMENTS * Math.PI * 2;
+      pushVertex(cx + Math.cos(a) * radius, cz + Math.sin(a) * radius);
+      indices.push(center, center + 1 + ((k + 1) % PATH_JOINT_SEGMENTS), center + 1 + k);
+    }
+  };
 
-        const offsetX = -dz / length * halfWidth;
-        const offsetZ = dx / length * halfWidth;
-        const base = positions.length / 3;
-        positions.push(
-          x0 + offsetX, 0, z0 + offsetZ,
-          x0 - offsetX, 0, z0 - offsetZ,
-          x1 - offsetX, 0, z1 - offsetZ,
-          x1 + offsetX, 0, z1 + offsetZ
-        );
-        for (let vertex = 0; vertex < 4; vertex++) normals.push(0, 1, 0);
+  const addSegment = ([x0, z0], [x1, z1], halfWidth) => {
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const length = Math.hypot(dx, dz);
+    if (length < 1e-5) return;
+    const offsetX = -dz / length * halfWidth;
+    const offsetZ = dx / length * halfWidth;
+    const base = positions.length / 3;
+    pushVertex(x0 + offsetX, z0 + offsetZ);
+    pushVertex(x0 - offsetX, z0 - offsetZ);
+    pushVertex(x1 - offsetX, z1 - offsetZ);
+    pushVertex(x1 + offsetX, z1 + offsetZ);
+    indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
+  };
 
-        const v0 = distanceOffset / 6;
-        const v1 = (distanceOffset + length) / 6;
-        uvs.push(0, v0, 1, v0, 1, v1, 0, v1);
-        indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
-        distanceOffset += length;
+  // 공유 좌표 없이 다른 길 옆에서 끝나는 길(지도 데이터상 살짝 떨어진 T자 교차) 이어 주기용:
+  // 끝점에서 가장 가까운 "다른 길" 위의 점
+  const allPolylines = pathFeatures.flatMap((feature) =>
+    polylinesOf(feature).map((points) => ({ points, halfWidth: getPathWidth(feature) * 0.5 })));
+  const nearestOnOtherPaths = (p, own) => {
+    let best = null;
+    allPolylines.forEach((line) => {
+      if (line.points === own) return;
+      for (let j = 0; j < line.points.length - 1; j++) {
+        const [ax, az] = line.points[j];
+        const [bx, bz] = line.points[j + 1];
+        const dx = bx - ax;
+        const dz = bz - az;
+        const t = Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - az) * dz) / (dx * dx + dz * dz || 1)));
+        const q = [ax + dx * t, az + dz * t];
+        const distance = Math.hypot(p[0] - q[0], p[1] - q[1]);
+        if (!best || distance < best.distance) best = { point: q, distance, halfWidth: line.halfWidth };
+      }
+    });
+    return best;
+  };
+
+  allPolylines.forEach(({ points, halfWidth }) => {
+    for (let i = 0; i < points.length - 1; i++) addSegment(points[i], points[i + 1], halfWidth);
+
+    points.forEach((p, i) => {
+      const isEnd = i === 0 || i === points.length - 1;
+      // 이음매 원판: 중간 꼭짓점(꺾이는 곳)과, 다른 길과 공유하는 끝점
+      if (!isEnd || useCount.get(pointKey(p)) > 1) {
+        addJoint(p, halfWidth);
+        return;
+      }
+      // 공유 좌표는 없지만 다른 길 바로 옆(두 길 폭 안)에서 끝나면 짧은 띠로 그 길까지 잇는다
+      const near = nearestOnOtherPaths(p, points);
+      if (near && near.distance > 1e-3 && near.distance < halfWidth + near.halfWidth + 0.5) {
+        addSegment(p, near.point, halfWidth);
+        addJoint(p, halfWidth);
+        addJoint(near.point, halfWidth);
       }
     });
   });
