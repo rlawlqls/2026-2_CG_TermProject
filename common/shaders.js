@@ -182,6 +182,29 @@ const SKY_FRAGMENT_SHADER = `
     return fract(sin(dot(p, vec3(12.9898, 78.233, 45.164))) * 43758.5453);
   }
 
+  // 방향 dir 의 하늘색 (원반·별 제외): 지평선(dir.y=0)은 horizon, 위로 갈수록 zenith,
+  // 해 쪽 지평선은 glow 색으로 물듦(노을). 지평선 아래 색(belowSky)도 이 함수로 수평선 색을 구합니다.
+  vec3 skyGradient(vec3 dir, vec3 sunDir) {
+    float up = clamp(dir.y, 0.0, 1.0);
+    float horizonWeight = pow(1.0 - up, 3.0);
+    vec3 color = mix(uZenithColor, uHorizonColor, horizonWeight);
+    // pow 지수가 클수록 해 근처에만 좁게 나타납니다.
+    float sunAmount = max(dot(dir, sunDir), 0.0);
+    color = mix(color, uSkyGlow, pow(sunAmount, 6.0) * uSkyGlowStrength * horizonWeight);
+    color += uSkyGlow * pow(sunAmount, 48.0) * 0.4 * uSkyGlowStrength;
+    return color;
+  }
+
+  // 지평선 아래 = 맵 아래로 끝없이 이어지는 옅은 하늘 (맵이 하늘 한가운데 떠 있음)
+  // 수평선 바로 아래는 위쪽 하늘의 수평선 색(노을 빛 번짐 포함)과 같아서 경계가 이어지고,
+  // 아래로 내려다볼수록 머리 위보다 옅은 하늘색으로 바뀝니다.
+  vec3 belowSky(vec3 d, vec3 sunDir) {
+    vec3 haze = skyGradient(normalize(vec3(d.x, 0.0, d.z)), sunDir);
+    vec3 deep = mix(uHorizonColor, uZenithColor, 0.45);
+    float down = pow(clamp(-d.y, 0.0, 1.0), 0.55);   // 0.55 < 1: 수평선 근처에서 빨리 바뀌고 아래는 완만
+    return mix(haze, deep, down);
+  }
+
   void main() {
     // 1) 이 픽셀이 바라보는 world 방향
     //    NDC 의 먼 평면(z=1) 점을 (P×V)^-1 로 되돌리면 world 좌표가 됩니다.
@@ -189,16 +212,13 @@ const SKY_FRAGMENT_SHADER = `
     vec3 d = normalize(farPoint.xyz / farPoint.w - uCameraPosition);
     vec3 sunDir = normalize(uSunDirection);
 
-    // 2) 그라데이션: 지평선(d.y=0)은 horizon, 위로 갈수록 zenith
-    float up = clamp(d.y, 0.0, 1.0);
-    float horizonWeight = pow(1.0 - up, 3.0);
-    vec3 color = mix(uZenithColor, uHorizonColor, horizonWeight);
+    // 2) 지평선 위는 하늘 그라데이션(해 주변 빛 번짐 포함), 아래는 옅은 하늘
+    vec3 color = d.y >= 0.0 ? skyGradient(d, sunDir) : belowSky(d, sunDir);
 
-    // 3) 해 주변 빛 번짐: 해 쪽 지평선이 넓게 glow 색으로 물들고(노을), 해 바로 옆은 더 밝음
-    //    pow 지수가 클수록 해 근처에만 좁게 나타납니다.
-    float sunAmount = max(dot(d, sunDir), 0.0);
-    color = mix(color, uSkyGlow, pow(sunAmount, 6.0) * uSkyGlowStrength * horizonWeight);
-    color += uSkyGlow * pow(sunAmount, 48.0) * 0.4 * uSkyGlowStrength;
+    // 3) 수평선 안개 띠: 수평선 위아래로 하얗게 번지는 대기. exp(-|d.y|·10) 은 수평선에서 1,
+    //    멀어질수록 0. 낮에만 밝게 (밤에는 daylight ≈ 0 이라 거의 없음)
+    float daylight = clamp(dot(uZenithColor, vec3(0.299, 0.587, 0.114)) * 2.2, 0.0, 1.0);
+    color = mix(color, vec3(1.0), exp(-abs(d.y) * 10.0) * 0.22 * daylight);
 
     // 지평선 아래 방향은 해·달·별을 가립니다.
     float aboveHorizon = smoothstep(-0.01, 0.01, d.y);

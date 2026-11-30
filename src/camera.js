@@ -18,6 +18,7 @@ const CAMERA_FOV_Y = Math.PI / 4;
 const OVERVIEW_CAMERA = Object.freeze({
   pitchDeg: 22,       // 시선이 수평보다 22° 아래 (이전 구도는 약 16°)
   heightRatio: 0.35,  // 카메라 높이 = 맵 크기 × 0.35 (크기 200 → 70)
+  fitMargin: 0.9,     // 섬 전체 폭이 화면 가로의 90% 안에 들어오게
 });
 const FOLLOW_CAMERA = Object.freeze({
   distance: 12,
@@ -172,20 +173,34 @@ function getCamera(mode, drone, bounds, aspect, dt) {
     // 맵 남쪽 바깥 높은 곳에서 맵을 비스듬히 내려다보는 고정 카메라.
     // 맵 크기에 비례해 위치를 정하므로 실제 지도로 맵이 커져도 같은 구도가 됩니다.
     //   1) 높이 = size × heightRatio
-    //   2) 카메라 남쪽 거리: 화면 아래 끝 광선(pitch + 시야각/2)이 맵 남쪽 끝에 닿도록 계산
-    //      → pitch 를 바꿔도 맵 앞쪽이 잘리거나 빈 공간이 생기지 않음
+    //   2) 카메라 남쪽 거리: 아래 두 조건을 모두 만족하는 거리 중 큰 값
+    //      a) 화면 아래 끝 광선(pitch + 시야각/2)이 섬 남쪽 절벽의 아래 끝(지면에서 rimDepth 아래)에 닿음
+    //         → 섬 두께가 화면 아래쪽에 보임
+    //      b) 섬 남쪽 끝의 좌우 두 점(x = ±halfWidth)이 가로 시야각 안에 들어옴
+    //         → 섬 전체 폭이 화면에 들어와 좌우로 하늘이 보임 (떠 있는 느낌)
     //   3) target = 화면 중심 광선(pitch)이 땅(y=0)에 닿는 점. 줌은 이 점을 향해 다가감
     // pitch 가 클수록 더 아래를 봅니다. 22.5° 이상이면 화면 위 끝도 지평선 아래라
     // 하늘(해·달·별)이 보이지 않습니다.
-    const centerX = (bounds.minX + bounds.maxX) / 2;
-    const centerZ = (bounds.minZ + bounds.maxZ) / 2;
+    // 맵 크기·두께는 island.js 의 getIslandExtent 에서 받습니다 (rimDepth = 땅 두께).
+    const island = getIslandExtent(bounds);
+    const centerX = island.centerX;
     const size = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ);
+    const halfWidth = island.halfWidth;
+    const southEdge = island.centerZ + island.halfDepth;
 
     const pitch = OVERVIEW_CAMERA.pitchDeg * Math.PI / 180;
     const height = size * OVERVIEW_CAMERA.heightRatio;
     const bottomRay = pitch + CAMERA_FOV_Y / 2;
-    const southEdge = centerZ + size / 2;
-    const eyeZ = southEdge + height / Math.tan(bottomRay);
+    const rimDepth = island.rimDepth;
+    const showRimZ = southEdge + (height + rimDepth) / Math.tan(bottomRay);
+
+    // b) 점 P 의 화면 가로 위치는 (가로 오프셋) / (시선 방향 깊이). 깊이 = 높이·sin(pitch) + 남쪽 거리·cos(pitch)
+    //    가로 오프셋 halfWidth 가 깊이 × tan(가로 시야각/2) × fitMargin 안에 들어오게 거리를 구함
+    const tanHalfFovX = Math.tan(CAMERA_FOV_Y / 2) * aspect;
+    const neededDepth = halfWidth / (tanHalfFovX * OVERVIEW_CAMERA.fitMargin);
+    const fitWidthZ = southEdge + (neededDepth - height * Math.sin(pitch)) / Math.cos(pitch);
+
+    const eyeZ = Math.max(showRimZ, fitWidthZ);
 
     eye = [centerX, height, eyeZ];
     target = [centerX, 0, eyeZ - height / Math.tan(pitch)];

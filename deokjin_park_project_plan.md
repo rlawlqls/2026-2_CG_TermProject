@@ -71,7 +71,7 @@
 - 전체 시점, 드론 추적 시점, 드론 1인칭 시점, Perspective Projection 구현
 - **개인 자유 기능: 정오·자정 즉시 전환** (광원 강도·색상, 배경색, 가로등 발광)
 - 메인 루프 및 UI 통합, 성능 측정, A/B 코드 리뷰
-- 산출물: `renderer.js`, `shaders.js`, `camera.js`, `lighting.js`, `main.js`, `index.html`, `style.css`
+- 산출물: `renderer.js`, `shaders.js`, `camera.js`, `lighting.js`, `island.js`, `main.js`, `index.html`, `style.css`
 
 모든 팀원은 각자 맡은 코드의 원리·결과 화면·AI 활용 내역을 작성한다. C는 통합 담당이지만 테스트와 보고서 작성은 공동 책임이다.
 
@@ -184,6 +184,7 @@ deokjin-drone/
 │   ├── matrix.js        # HW 코드 기반 공통 행렬 연산
 │   ├── geometry.js      # B: 기본 Mesh
 │   ├── map.js           # A: 맵 생성 및 배치
+│   ├── island.js        # C: 맵 아래 두께(흙 단면)
 │   ├── drone.js         # B: 드론 모델링/이동
 │   ├── input.js         # B: 입력
 │   ├── camera.js        # C: 시점, 줌

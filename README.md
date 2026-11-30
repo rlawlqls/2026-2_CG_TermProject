@@ -62,6 +62,7 @@ common/                 # 공통 코드 (HW2 common/ 대응) — 수정 시 팀�
   main.js               # C: 초기화·프레임 루프 (HW2 app.js animate 대응)
 src/                    # 담당자별 기능 코드 (HW2 tasks/ 대응)
   map.js                # A: 맵 생성·배치
+  island.js             # C: 맵 아래 두께(흙 단면)
   snow.js               # A: 눈 내림 (자유 기능)
   drone.js              # B: 드론 계층 모델링·이동
   bridge.js             # B: 임시 연못을 가로지르는 다리 모델

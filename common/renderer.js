@@ -182,6 +182,11 @@ function createRenderer(gl) {
     return createTextureFromSource(canvas, { repeat: true });
   }
 
+  // 코드로 그린 canvas 를 텍스처로 (섬 지층 등). REPEAT 를 쓰려면 2의 거듭제곱 크기
+  function createCanvasTexture(canvas, options = {}) {
+    return createTextureFromSource(canvas, options);
+  }
+
   // ---- Frame ---------------------------------------------------------------
   let viewProjectionMatrix = identity();
   let frameLighting = null;   // 이번 프레임 조명. 가로등 등이 lampEmissive 를 읽어 감
@@ -297,6 +302,7 @@ function createRenderer(gl) {
     createMesh,
     loadTexture,
     createCheckerTexture,
+    createCanvasTexture,
     drawSky,
     beginFrame,
     drawMesh,

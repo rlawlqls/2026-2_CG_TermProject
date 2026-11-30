@@ -74,6 +74,7 @@
 
     const renderer = createRenderer(gl);
     const map = initMap(renderer);
+    const island = initIsland(renderer);   // 맵 아래 두께 (C)
     const drone = initDrone(renderer);
     const snow = initSnow(renderer, map.bounds);
     const input = createInput(state, {
@@ -118,9 +119,10 @@
       gl.clearColor(...lighting.clearColor);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
-      renderer.drawSky(camera, lighting);   // 하늘 그라데이션·해·달·별 (C)
+      renderer.drawSky(camera, lighting);   // 하늘 그라데이션·해·달·별, 지평선 아래 옅은 하늘 (C)
       renderer.beginFrame(camera, lighting, spotlight);
       drawMap(renderer, map);
+      drawIsland(renderer, island, map);   // 떠 있는 섬 몸체 (C)
       // 1인칭 시점에서는 카메라가 드론 코 앞에 있어 몸체·로터가 화면을 가리므로 드론을 그리지 않음 (C)
       if (state.cameraMode !== 'firstPerson') drawDrone(renderer, drone);
       drawSpotlightBeam(renderer, drone, spotlight);
