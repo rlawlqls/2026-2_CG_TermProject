@@ -53,6 +53,7 @@ const PHONG_FRAGMENT_SHADER = `
   uniform vec3 uEmissive;
   uniform bool uBeamMode;
   uniform bool uBeamSoft;      // 가로등 빛 기둥 (C): 옆 테두리·윗단을 부드럽게
+                               // (탐조등 빛기둥은 src/spotlight.js 의 Volumetric 셰이더가 따로 그림)
   uniform float uOpacity;
 
   // ---- 탐조등 (B·C 연동) ----
@@ -164,13 +165,6 @@ const PHONG_FRAGMENT_SHADER = `
       // 가산 혼합(SRC_ALPHA, ONE)이라 화면에 더해지는 빛 = uEmissive × uOpacity × 알파.
       // 점광원 수 제한(MAX_LAMP_LIGHTS) 없이 등갓 수백 개의 바닥 빛을 한 번에 그릴 수 있습니다.
       gl_FragColor = vec4(uEmissive, uOpacity * texture2D(uTexture, vTexCoord).a);
-      return;
-    }
-
-    if (uBeamMode) {
-      float fade = spotDistanceFalloff(vTexCoord.y);
-      gl_FragColor = vec4(uEmissive * fade,
-                          uOpacity * fade);
       return;
     }
 
