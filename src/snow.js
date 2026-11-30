@@ -3,7 +3,7 @@
 // ============================================================================
 // 눈 내림 효과 (담당: A) — 개인 자유 기능 (A)
 // 계약: initSnow(renderer, bounds) → snow
-//       updateSnow(snow, dt, bounds)
+//       updateSnow(snow, dt, bounds, isInside)   ← isInside(x, z): 섬 안쪽 판정 (선택, C 가 전달)
 //       drawSnow(renderer, snow, view, projection, lighting)
 //
 // 구현 방향 (계획서 5.6):
@@ -49,19 +49,25 @@ function randomRange(min, max) {
   return min + Math.random() * (max - min);
 }
 
-function resetSnowParticle(snow, index, bounds, atTop = false) {
+// isInside(x, z): 섬 안쪽 판정 (C, island.js createIslandMask). 주어지면 섬 안쪽에서만 생성한다.
+// 지도 로딩 전처럼 없으면 기존처럼 bounds 직사각형 전체에 생성한다.
+function resetSnowParticle(snow, index, bounds, atTop = false, isInside = null) {
   const offset = index * 3;
-  snow.positions[offset] = randomRange(
-    bounds.minX - SNOW_HORIZONTAL_PADDING,
-    bounds.maxX + SNOW_HORIZONTAL_PADDING
-  );
+  // 섬 안쪽이 나올 때까지 다시 뽑는다 (섬이 bounds 의 대부분을 차지해 보통 1~2번이면 됨)
+  for (let attempt = 0; attempt < 30; attempt++) {
+    snow.positions[offset] = randomRange(
+      bounds.minX - SNOW_HORIZONTAL_PADDING,
+      bounds.maxX + SNOW_HORIZONTAL_PADDING
+    );
+    snow.positions[offset + 2] = randomRange(
+      bounds.minZ - SNOW_HORIZONTAL_PADDING,
+      bounds.maxZ + SNOW_HORIZONTAL_PADDING
+    );
+    if (!isInside || isInside(snow.positions[offset], snow.positions[offset + 2])) break;
+  }
   snow.positions[offset + 1] = atTop
     ? randomRange(SNOW_TOP - 4, SNOW_TOP)
     : randomRange(SNOW_BOTTOM, SNOW_TOP);
-  snow.positions[offset + 2] = randomRange(
-    bounds.minZ - SNOW_HORIZONTAL_PADDING,
-    bounds.maxZ + SNOW_HORIZONTAL_PADDING
-  );
   snow.fallSpeeds[index] = randomRange(4.0, 8.5);
   snow.driftX[index] = randomRange(-0.8, 0.8);
   snow.driftZ[index] = randomRange(-0.45, 0.45);
@@ -93,20 +99,23 @@ function initSnow(renderer, bounds) {
   return snow;
 }
 
-function updateSnow(snow, dt, bounds) {
+function updateSnow(snow, dt, bounds, isInside = null) {
   for (let index = 0; index < snow.count; index++) {
     const offset = index * 3;
     snow.positions[offset] += snow.driftX[index] * dt;
     snow.positions[offset + 1] -= snow.fallSpeeds[index] * dt;
     snow.positions[offset + 2] += snow.driftZ[index] * dt;
 
-    const outsideMap =
-      snow.positions[offset] < bounds.minX - SNOW_HORIZONTAL_PADDING
-      || snow.positions[offset] > bounds.maxX + SNOW_HORIZONTAL_PADDING
-      || snow.positions[offset + 2] < bounds.minZ - SNOW_HORIZONTAL_PADDING
-      || snow.positions[offset + 2] > bounds.maxZ + SNOW_HORIZONTAL_PADDING;
+    // 섬 밖(허공)으로 흘러나간 입자는 섬 안쪽 위에서 다시 생성한다.
+    // 지도 로딩 직후 첫 프레임에는 직사각형 범위에 있던 입자 중 섬 밖 입자가 모두 여기서 옮겨진다.
+    const outsideMap = isInside
+      ? !isInside(snow.positions[offset], snow.positions[offset + 2])
+      : snow.positions[offset] < bounds.minX - SNOW_HORIZONTAL_PADDING
+        || snow.positions[offset] > bounds.maxX + SNOW_HORIZONTAL_PADDING
+        || snow.positions[offset + 2] < bounds.minZ - SNOW_HORIZONTAL_PADDING
+        || snow.positions[offset + 2] > bounds.maxZ + SNOW_HORIZONTAL_PADDING;
     if (snow.positions[offset + 1] < SNOW_BOTTOM || outsideMap) {
-      resetSnowParticle(snow, index, bounds, true);
+      resetSnowParticle(snow, index, bounds, true, isInside);
     }
   }
 

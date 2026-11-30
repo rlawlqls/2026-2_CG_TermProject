@@ -5,6 +5,7 @@
 // 계약: createIslandOutline(parkRing)                → outline ([x, z] 배열, 닫는 점 없음)
 //       createLandMeshData(outline, lakeRing, bounds) → 잔디 윗면 MeshData (호수 자리는 비움)
 //       clipPathsToOutline(pathFeatures, outline)    → 섬 밖으로 나간 산책로를 가장자리에서 자른 목록
+//       createIslandMask(outline, cellSize)          → (x, z) => 섬 안쪽인지 (눈 입자용)
 //       initIsland(renderer) → island
 //       drawIsland(renderer, island, map)            ← map.islandOutline (없으면 map.bounds 직사각형)
 //       getIslandExtent(bounds) → { centerX, centerZ, halfWidth, halfDepth, rimDepth }
@@ -294,6 +295,44 @@ function clipPathsToOutline(pathFeatures, outline) {
   return result;
 }
 
+// ---- 섬 안쪽 판정 (눈 입자 등) ----------------------------------------------------
+// 매 프레임 입자 1200개마다 외곽선 504개 변과 비교하면 계산이 많으므로,
+// 처음 한 번 섬을 cellSize 크기의 격자로 나눠 "안쪽 칸"을 표시해 두고 칸 번호로 바로 찾습니다.
+// 격자 만들기도 줄(z) 단위로: 줄 가운데를 가로지르는 외곽선 교점들의 x 를 정렬하면
+// (1,2번), (3,4번) … 교점 사이가 섬 안쪽입니다 (윗면 채우기와 같은 짝홀 규칙).
+// 반환: (x, z) → 섬 안쪽이면 true
+function createIslandMask(outline, cellSize = 2) {
+  const xs = outline.map((p) => p[0]);
+  const zs = outline.map((p) => p[1]);
+  const minX = Math.min(...xs);
+  const minZ = Math.min(...zs);
+  const cols = Math.ceil((Math.max(...xs) - minX) / cellSize);
+  const rows = Math.ceil((Math.max(...zs) - minZ) / cellSize);
+  const cells = new Uint8Array(cols * rows);
+
+  for (let r = 0; r < rows; r++) {
+    const z = minZ + (r + 0.5) * cellSize;
+    const crossings = [];
+    outline.forEach(([x0, z0], i) => {
+      const [x1, z1] = outline[(i + 1) % outline.length];
+      if ((z0 > z) !== (z1 > z)) crossings.push(x0 + (x1 - x0) * (z - z0) / (z1 - z0));
+    });
+    crossings.sort((a, b) => a - b);
+    for (let j = 0; j + 1 < crossings.length; j += 2) {
+      // 칸 가운데가 [교점 j, 교점 j+1] 안에 있는 칸만 표시
+      const c0 = Math.max(0, Math.ceil((crossings[j] - minX) / cellSize - 0.5));
+      const c1 = Math.min(cols - 1, Math.floor((crossings[j + 1] - minX) / cellSize - 0.5));
+      for (let c = c0; c <= c1; c++) cells[r * cols + c] = 1;
+    }
+  }
+
+  return (x, z) => {
+    const c = Math.floor((x - minX) / cellSize);
+    const r = Math.floor((z - minZ) / cellSize);
+    return c >= 0 && c < cols && r >= 0 && r < rows && cells[r * cols + c] === 1;
+  };
+}
+
 // ---- 두께 (옆면 + 바닥면) ----------------------------------------------------------
 // 외곽선 꼭짓점마다 위·아래 두 점을 두고 띠로 잇습니다. 법선은 꼭짓점의 바깥 방향(양옆 변 평균)이라
 // 둥근 외곽선을 따라 빛이 매끄럽게 바뀝니다. 텍스처 이음매를 위해 첫 점을 끝에 한 번 더 넣습니다.
@@ -369,3 +408,4 @@ window.getIslandExtent = getIslandExtent;
 window.createIslandOutline = createIslandOutline;
 window.createLandMeshData = createLandMeshData;
 window.clipPathsToOutline = clipPathsToOutline;
+window.createIslandMask = createIslandMask;

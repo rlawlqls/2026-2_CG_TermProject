@@ -85,6 +85,8 @@
       },
     });
 
+    let islandInside = null;         // (x, z) => 섬 안쪽인지 (island.js createIslandMask)
+    let islandInsideSource = null;
     let lastMs = performance.now();
     let waterTime = 0;
     let fps = 0;
@@ -108,7 +110,12 @@
 
       // 갱신
       updateDrone(drone, input.keys, dt, map.bounds);
-      if (state.snowEnabled) updateSnow(snow, dt, map.bounds);
+      // 눈은 섬 안쪽에서만 내림 (C): 지도가 로드되어 섬 외곽선이 생기면 안쪽 판정 격자를 한 번 만듦
+      if (map.islandOutline && islandInsideSource !== map.islandOutline) {
+        islandInside = createIslandMask(map.islandOutline);
+        islandInsideSource = map.islandOutline;
+      }
+      if (state.snowEnabled) updateSnow(snow, dt, map.bounds, islandInside);
       updateCameraZoom(input.keys, state.cameraMode, dt);   // + / - 키 줌 (C)
 
       const camera = getCamera(state.cameraMode, drone, map.bounds, canvas.width / canvas.height, dt);
