@@ -663,20 +663,32 @@ function drawMap(renderer, map) {
   const lighting = renderer.getLighting();
   const lampGlow = lighting ? lighting.lampEmissive : 0;
   map.lamps.forEach(([x, z]) => {
+    // 넓은 받침대와 굵은 기둥으로 멀리서도 가로등 실루엣이 보이게 한다.
     renderer.drawMesh(
       map.meshes.treeTrunk,
-      multiply(translation(x, 2.05, z), scaling(0.08, 2.05, 0.08)),
-      { baseColor: [0.18, 0.2, 0.19], specular: 0.4, shininess: 28 }
+      multiply(translation(x, 0.18, z), scaling(0.28, 0.18, 0.28)),
+      { baseColor: [0.12, 0.14, 0.14], specular: 0.45, shininess: 32 }
     );
     renderer.drawMesh(
+      map.meshes.treeTrunk,
+      multiply(translation(x, 2.08, z), scaling(0.14, 1.92, 0.14)),
+      { baseColor: [0.18, 0.2, 0.19], specular: 0.4, shininess: 28 }
+    );
+    // 발광 유리구 위에 넓은 금속 등갓을 얹어 전구가 아닌 공원 가로등으로 보이게 한다.
+    renderer.drawMesh(
       map.meshes.treeCrown,
-      multiply(translation(x, 4.28, z), scaling(0.23)),
+      multiply(translation(x, 4.22, z), scaling(0.34, 0.3, 0.34)),
       {
         baseColor: [1.0, 0.82, 0.48],
         emissive: [lampGlow, lampGlow * 0.72, lampGlow * 0.3],
         specular: 0.5,
         shininess: 36,
       }
+    );
+    renderer.drawMesh(
+      map.meshes.treeCrown,
+      multiply(translation(x, 4.5, z), scaling(0.48, 0.12, 0.48)),
+      { baseColor: [0.12, 0.14, 0.14], specular: 0.5, shininess: 32 }
     );
   });
 }
