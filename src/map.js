@@ -542,6 +542,7 @@ function initMap(renderer) {
     lamps: [],
     libraryGates: [],
     pavilions: [],
+    library: null,
   };
 
   renderer.loadTexture('assets/textures/grass-lowpoly.png', { repeat: true })
@@ -578,7 +579,11 @@ function initMap(renderer) {
       const bridgePaths = data.paths.filter((feature) =>
         isPathOverWater(feature, lake.coordinates[0])
       );
-      const bridgePolylines = bridgePaths.map((feature) => feature.coordinates);
+      const rawBridgePolylines = bridgePaths.map((feature) => feature.coordinates);
+      // 연화정 도서관: 건물·안마당·출입문을 돌 대지 위에 올리고, 대지 위 다리 구간은 잘라낸다.
+      const libraryResult = initLibrary(renderer, data, rawBridgePolylines);
+      map.library = libraryResult.library;
+      const bridgePolylines = libraryResult.polylines;
       // 호수 안 원형 포장 polygon은 섬 기단으로, 그 위 건물은 정자로 따로 만든다.
       map.pavilions = initLakePavilions(renderer, data, lake.coordinates[0], bridgePolylines);
       const pavilionSites = map.pavilions.map((item) => item.site);
@@ -589,12 +594,13 @@ function initMap(renderer) {
       const pavilionBuildingIds = new Set(
         pavilionSites.filter((site) => site.building).map((site) => site.building.id)
       );
+      if (map.library) pavilionBuildingIds.add(map.library.info.building.id);
       const landPaths = data.paths.filter((feature) => !skippedPathIds.has(feature.id));
       map.meshes.paths = renderer.createMesh(createPathMeshData(landPaths));
       // 섬 가장자리에 닿는 다리 끝은 가로 난간으로 막지 않고 통로로 연다.
       const openBridgeEnds = pavilionSites.flatMap((site) =>
         site.entrances.map((entrance) => entrance.point)
-      );
+      ).concat(libraryResult.openEnds);
       const bridgeMeshData = createBridgeMeshData(bridgePolylines, { openEnds: openBridgeEnds });
       map.meshes.bridgeDeck = renderer.createMesh(bridgeMeshData.deck);
       map.meshes.bridgeRails = renderer.createMesh(bridgeMeshData.rails);
@@ -672,6 +678,7 @@ function drawMap(renderer, map) {
   }
 
   drawLakePavilions(renderer, map.pavilions, map.textures);
+  drawLibrary(renderer, map.library, map.textures);
 
   map.meshes.buildings.forEach((building) => {
     renderer.drawMesh(
@@ -697,7 +704,8 @@ function drawMap(renderer, map) {
   });
 
   map.libraryGates.forEach((gate) => {
-    const root = multiply(translation(gate.x, 0, gate.z), rotationY(gate.yaw));
+    // 출입문은 호수 위 도서관 대지 위에 서므로 대지 상판 높이만큼 올린다.
+    const root = multiply(translation(gate.x, PAVILION_SETTINGS.platformTop, gate.z), rotationY(gate.yaw));
     const gateModel = (x, y, z, sx, sy, sz) => multiplyAll(
       root,
       translation(x, y, z),
@@ -742,7 +750,7 @@ function drawMap(renderer, map) {
   map.meshes.gateRoofs.forEach((roof) => {
     renderer.drawMesh(
       roof,
-      identity(),
+      translation(0, PAVILION_SETTINGS.platformTop, 0),
       {
         baseColor: [0.13, 0.16, 0.15],
         ambient: 0.82,

@@ -274,7 +274,6 @@ function outwardEdgeNormal(a, b, center) {
 
 // footprint 를 bottom~top 으로 세운 각기둥(윗면 포함).
 function appendPrism(builder, footprint, bottom, top, uvScale) {
-  const center = ringCentroid(footprint);
   const topBase = builder.positions.length / 3;
   footprint.forEach(([x, z]) => {
     builder.positions.push(x, top, z);
@@ -283,9 +282,14 @@ function appendPrism(builder, footprint, bottom, top, uvScale) {
   });
   triangulatePolygon(footprint).forEach((index) => builder.indices.push(topBase + index));
 
+  // 면적 부호로 바깥 법선을 정해 오목(ㄱ자) 외곽에서도 옆면 조명이 맞도록 함
+  const sign = polygonSignedArea(footprint) >= 0 ? 1 : -1;
   footprint.forEach((a, i) => {
     const b = footprint[(i + 1) % footprint.length];
-    const [nx, nz, length] = outwardEdgeNormal(a, b, center);
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (length < 1e-6) return;
+    const nx = sign * (b[1] - a[1]) / length;
+    const nz = sign * -(b[0] - a[0]) / length;
     pushPavilionQuad(builder,
       [[a[0], bottom, a[1]], [b[0], bottom, b[1]], [b[0], top, b[1]], [a[0], top, a[1]]],
       [nx, 0, nz],
