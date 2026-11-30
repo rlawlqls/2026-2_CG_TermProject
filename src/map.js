@@ -109,12 +109,76 @@ function createLakeMeshData(rawRing) {
   };
 }
 
+function getPathWidth(feature) {
+  switch (feature.highway) {
+    case 'service': return 4.0;
+    case 'pedestrian': return 3.5;
+    case 'footway': return 2.4;
+    case 'path': return 2.0;
+    default: return 2.2;
+  }
+}
+
+// OSM의 중심선 좌표를 좌우로 넓혀 폭이 있는 띠 형태 Mesh로 만든다.
+// 교차로나 복잡한 접합부는 다음 단계에서 다듬고, 여기서는 선분별 사각형을 사용한다.
+function createPathMeshData(pathFeatures) {
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const indices = [];
+
+  pathFeatures.forEach((feature) => {
+    const polylines = feature.geometryType === 'Polygon'
+      ? feature.coordinates
+      : [feature.coordinates];
+    const halfWidth = getPathWidth(feature) * 0.5;
+
+    polylines.forEach((points) => {
+      let distanceOffset = 0;
+      for (let i = 0; i < points.length - 1; i++) {
+        const [x0, z0] = points[i];
+        const [x1, z1] = points[i + 1];
+        const dx = x1 - x0;
+        const dz = z1 - z0;
+        const length = Math.hypot(dx, dz);
+        if (length < 1e-5) continue;
+
+        const offsetX = -dz / length * halfWidth;
+        const offsetZ = dx / length * halfWidth;
+        const base = positions.length / 3;
+        positions.push(
+          x0 + offsetX, 0, z0 + offsetZ,
+          x0 - offsetX, 0, z0 - offsetZ,
+          x1 - offsetX, 0, z1 - offsetZ,
+          x1 + offsetX, 0, z1 + offsetZ
+        );
+        for (let vertex = 0; vertex < 4; vertex++) normals.push(0, 1, 0);
+
+        const v0 = distanceOffset / 6;
+        const v1 = (distanceOffset + length) / 6;
+        uvs.push(0, v0, 1, v0, 1, v1, 0, v1);
+        indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
+        distanceOffset += length;
+      }
+    });
+  });
+
+  if (!indices.length) throw new Error('산책로 Mesh를 생성할 좌표가 없습니다.');
+  return {
+    positions: new Float32Array(positions),
+    normals: new Float32Array(normals),
+    uvs: new Float32Array(uvs),
+    indices: new Uint16Array(indices),
+  };
+}
+
 function initMap(renderer) {
   const map = {
     bounds: { ...INITIAL_MAP_BOUNDS },
     meshes: {
       ground: renderer.createMesh(createPlane(32)),
       lake: null,
+      paths: null,
     },
     textures: {
       grass: renderer.createCheckerTexture('#668f43', '#759f4e'),
@@ -136,6 +200,7 @@ function initMap(renderer) {
       }
       map.bounds = { ...data.metadata.bounds };
       map.meshes.lake = renderer.createMesh(createLakeMeshData(lake.coordinates[0]));
+      map.meshes.paths = renderer.createMesh(createPathMeshData(data.paths));
       map.dataLoaded = true;
     })
     .catch((error) => {
@@ -169,6 +234,20 @@ function drawMap(renderer, map) {
         diffuse: 0.8,
         specular: 0.95,
         shininess: 72,
+      }
+    );
+  }
+
+  if (map.meshes.paths) {
+    renderer.drawMesh(
+      map.meshes.paths,
+      translation(0, 0.04, 0),
+      {
+        baseColor: [0.68, 0.60, 0.47],
+        ambient: 0.9,
+        diffuse: 0.85,
+        specular: 0.08,
+        shininess: 8,
       }
     );
   }
