@@ -62,14 +62,23 @@ const BRIDGE_SETTINGS = {
   pointRadius: 0.7,      // 이 거리에서 빛이 절반 (작은 등이라 가로등 7.0 보다 훨씬 짧게)
   pointRange: 4.5,       // 이 거리 밖은 0
   footLightScale: 0.4,   // 발밑 조명 세기 (등갓 = 1)
-  // 수면 반사: 카메라에서 가까운 등 waterLights 개가 물결에 비친다 (water.js)
-  waterLights: 24,
+  // 수면: 카메라에서 가까운 등 waterLights 개가 물결에 비치고(반사), 물속에서 흩어져 등 둘레 수면을 밝힌다(산란) (water.js)
+  waterLights: 40,           // water.js uBridgeLights 배열 크기와 같게
   waterLightStrength: 0.35,  // 수면을 직접 밝히는 빛 (빨리 감쇠)
-  waterLightSpecular: 0.9,   // 물결에 비친 등불 (천천히 감쇠)
-  waterLightShininess: 700,  // 작은 광원이라 반사 상이 작게 — 낮으면 수면 전체가 뿌옇게 번짐
+  waterLightSpecular: 1.2,   // 물결에 비친 등불 — 좁은 반사만 쓰므로(water.js) 작고 반짝이는 점·줄무늬
+  waterLightShininess: 900,  // 작은 광원이라 반사 상이 작게 — 낮으면 수면 전체가 뿌옇게 번짐
+  waterScatterStrength: 0.16, // 탁한 얕은 호수에서 물속으로 들어간 빛이 흩어져 수면이 은은하게 밝아지는 정도
+  waterScatterRadius: 1.0,   // 등 바로 아래에서 이 수평 거리면 절반
+  waterScatterRange: 3.0,    // 이 수평 거리 밖은 0
   // 가산 혼합 빛 판(상판·섬 바닥·발밑)은 점광원이 비추는 가까운 곳에서는 사라지고 먼 곳에서만 보인다 (거리 LOD)
   decalFadeNear: 10,
   decalFadeFar: 18,
+  // 수면 산란광도 같은 방식: 카메라 waterFadeNear 안은 water.js 가 등 위치로 계산(가까운 40개),
+  // waterFadeFar 밖은 등갓마다 수면에 깐 둥근 빛 판 — 개수 제한 없이 멀리 있는 다리까지 같은 빛.
+  waterFadeNear: 14,
+  waterFadeFar: 24,
+  waterBlobStrength: 0.13, // 먼 곳: 등갓마다 수면에 깐 둥근 빛 판의 세기 (모양은 가까운 곳 산란광과 같은 식)
+  waterGlowY: 0.05,        // 수면(0.02, 물결 ±0.012) 바로 위
   poolStrength: 0.65,    // 상판 위 빛 (난간 쪽이 진하고 가운데로 갈수록 옅게, 다리 전체에 이어짐)
   poolInner: 0.0,        // 빛 웅덩이: 다리 중심선에서 이 거리 ~ poolOuter 까지
   poolOuter: 1.42,
@@ -133,6 +142,7 @@ function createBridgeRailParts() {
     lantern: createBridgeBuilder(),
     roof: createBridgeBuilder(),
     halo: createBridgeBuilder(),   // 등갓 둘레 빛 번짐 (가산 혼합)
+    waterBlob: createBridgeBuilder(), // 먼 곳 수면 산란광: 등갓마다 수면 위 둥근 빛 판 (finishBridgeParts 에서 만듦)
     foot: createBridgeBuilder(),   // 발밑 조명이 상판에 만드는 빛 (가산 혼합)
     lights: [],                    // 점광원 위치 [x, y, z, 세기 배율] (등갓 1, 발밑 footLightScale)
     posts: [],
@@ -142,8 +152,20 @@ function createBridgeRailParts() {
 
 // 모아 둔 난간을 만든 뒤 { 재질 이름: builder } → { 재질 이름: [Mesh 데이터 조각, ...] }
 // fixedPosts: [{ p: [x, z], y }, ...] 다른 Mesh 에 이미 있는 기둥 (그 근처 기둥은 새로 세우지 않고 붙인다)
-function finishBridgeParts(parts, fixedPosts = []) {
+// isWater(x, z): 이 위치 아래가 물인지 (기본: 정자 섬처럼 전부 물 위). 물 위 등갓만 수면 빛 판을 만든다.
+function finishBridgeParts(parts, fixedPosts = [], isWater = () => true) {
   buildBridgeRails(parts, fixedPosts);
+  // 먼 곳 수면 산란광: 등갓(세기 배율 1)마다 수면 위에 반지름 waterScatterRange 의 정사각형 판.
+  // 텍스처 'blob' 이 가까운 곳 산란광(water.js)과 같은 식 1/(1+(h/radius)²) 으로 그려져 있어 거리에 따라 바꿔 그려도 같은 모양.
+  // 상판 아래에 들어간 부분은 상판에 가려진다. (발밑 조명은 상판 위 안쪽이라 물까지 빛이 닿지 않으므로 뺌)
+  const s = BRIDGE_SETTINGS;
+  const r = s.waterScatterRange;
+  parts.lights.forEach(([x, , z, w]) => {
+    if (w < 0.99 || !isWater(x, z)) return;
+    const y = s.waterGlowY;
+    pushBridgePolygon(parts.waterBlob, [[x - r, y, z - r], [x + r, y, z - r], [x + r, y, z + r], [x - r, y, z + r]],
+      [0, 1, 0], BRIDGE_QUAD_UV);
+  });
   const result = Object.fromEntries(Object.entries(parts)
     .filter(([name]) => !['posts', 'spans', 'lights'].includes(name))
     .map(([name, builder]) => [name, finishBridgeBuilder(builder)]));
@@ -389,7 +411,7 @@ function appendBridgeRailRun(parts, a, b, y) {
 // inner[i], outer[i]: 점 i 의 안쪽·난간 쪽 (x, z), ys[i]: 그 자리 바닥 높이.
 // 점 i 마다 앞·뒤 이웃 점과의 중간까지 판 두 장. u: 0(안쪽) → 1(난간 쪽), v: 0(앞 중간) → 0.5(기둥) → 1(뒤 중간).
 // 텍스처 알파는 v=0 과 v=1 에서 같은 값이라 이웃 판과 이어 붙어도 경계가 안 보인다 (createBridgeLightCanvas).
-// include(i): false 인 점이 끼인 판은 건너뛴다 (예: 수면 빛은 물 위 구간에만).
+// include(i): false 인 점이 끼인 판은 건너뛴다.
 function appendBridgeGlowStrip(builder, inner, outer, ys, closed, lift = BRIDGE_SETTINGS.poolLift, include = () => true) {
   const count = inner.length;
   const point = (line, i, y) => [line[i][0], y, line[i][1]];
@@ -868,7 +890,8 @@ function createBridgeMeshData(polylines, options = {}) {
     }
 
     // 등갓 빛 웅덩이: 양쪽 난간 기둥(점 i)마다 상판 위에 깐다 (appendBridgeGlowStrip). 먼 곳용 — 가까이는 점광원.
-    // (수면 빛은 가짜 판 대신 water.js 가 등 위치로 실제 반사를 계산한다)
+    // 수면 빛: 가까이는 water.js 가 등 위치로 반사·산란을 계산하고, 먼 곳은 등갓마다 둥근 빛 판(waterBlob,
+    // finishBridgeParts)이 대신한다 — 꺾인 곳·교차점·끝에서도 등이 있는 곳마다 같은 모양으로 이어진다.
     [1, -1].forEach((side) => {
       appendBridgeGlowStrip(parts.glow, at(side * s.poolInner), at(side * s.poolOuter), ys, closed);
     });
@@ -921,7 +944,7 @@ function createBridgeMeshData(polylines, options = {}) {
     });
   });
 
-  return finishBridgeParts(parts, options.fixedPosts || []);
+  return finishBridgeParts(parts, options.fixedPosts || [], (x, z) => !onLand([x, z]));
 }
 
 // ---- GPU 업로드 · 그리기 --------------------------------------------------------
@@ -947,8 +970,14 @@ function uploadBridgeParts(renderer, meshData) {
 //           → 기둥 사이에도 빛이 끊기지 않고, 양쪽 판이 가운데서 만나 0.6 정도로 이어진다.
 //   'spill' 정자 섬 바닥 빛: 섬 가장자리(u=1) 1 → 안쪽(u=0) 0 (제곱으로 빠르게), 기둥 앞이 더 밝게
 //   'foot'  발밑 조명 빛: (u=1, v=0.5)에서 1 → 판 가장자리 0 (둥글게)
+//   'blob'  먼 곳 수면 산란광: 등갓 바로 아래(판 가운데)에서 둥글게, 가까운 곳 산란광(water.js)과 같은 감쇠식
 //   'halo'  등갓 빛 번짐: 판 가운데 1 → 둘레 0 (둥근 모양)
 // v 방향 혹(bump) = 0.5 + 0.5·cos(2π(v − 0.5)) : 기둥(v=0.5)에서 1, 판 끝(v=0, 1)에서 0.
+function smoothBridge(e0, e1, t) {
+  const k = Math.min(1, Math.max(0, (t - e0) / (e1 - e0)));
+  return k * k * (3 - 2 * k);
+}
+
 function createBridgeLightCanvas(kind) {
   const size = 64;
   const canvas = document.createElement('canvas');
@@ -966,6 +995,13 @@ function createBridgeLightCanvas(kind) {
         alpha = (0.3 + 0.7 * Math.pow(u, 1.5)) * (0.55 + 0.45 * bump);
       } else if (kind === 'spill') {
         alpha = u * u * (0.45 + 0.55 * bump);
+      } else if (kind === 'blob') {
+        // 가까운 곳 산란광(water.js)과 같은 식: 판 가운데(등 바로 아래)에서 수평 거리 h 에 대해
+        //   1/(1+(h/radius)²) × (1 − smoothstep(0.35·range, range, h)),  판 반지름 = range
+        const s = BRIDGE_SETTINGS;
+        const h = Math.hypot(u - 0.5, v - 0.5) * 2 * s.waterScatterRange;
+        const q = h / s.waterScatterRadius;
+        alpha = 1 / (1 + q * q) * (1 - smoothBridge(s.waterScatterRange * 0.35, s.waterScatterRange, h));
       } else if (kind === 'foot') {
         const d = Math.min(1, Math.hypot(1 - u, (v - 0.5) / 0.5));
         const t = d * d * (3 - 2 * d);
@@ -1025,11 +1061,14 @@ function drawBridgeLights(renderer, groups) {
     ['glow', 'pool', s.poolStrength],
     ['spill', 'spill', s.poolStrength],     // 정자 섬 바닥 빛 (상판 빛과 같은 세기)
     ['foot', 'foot', s.footStrength],
+    ['waterBlob', 'blob', s.waterBlobStrength],
     ['halo', 'halo', s.haloStrength],
   ];
   // 바닥 빛 판은 점광원이 비추는 가까운 곳(decalFadeNear 안)에서는 0, decalFadeFar 밖에서 100% (shaders.js uDecalFade)
   const nearFade = [s.decalFadeNear, s.decalFadeFar];
-  const fadeOf = { glow: nearFade, spill: nearFade, foot: nearFade, halo: [0, 0] };
+  const fadeOf = {
+    glow: nearFade, spill: nearFade, foot: nearFade, halo: [0, 0], waterBlob: [s.waterFadeNear, s.waterFadeFar],
+  };
   groups.forEach((meshes) => {
     if (!meshes) return;
     layers.forEach(([part, kind, strength]) => {
@@ -1065,17 +1104,32 @@ function collectBridgeLights(groups) {
   return bridgeAllLights;
 }
 
-// 카메라에서 가까운 등 max 개 (셰이더 배열 크기가 정해져 있으므로). 반환 positions: [x, y, z, 세기 배율] × count
-// 낮(lampEmissive = 0)에는 count 0 → 셰이더가 반복 없이 건너뛴다.
-function getBridgeLights(groups, lighting, eye, max = BRIDGE_SETTINGS.maxPointLights) {
+// 화면에 보이는 등 중 카메라에서 가까운 max 개 (셰이더 배열 크기가 정해져 있으므로).
+// 거리만으로 고르면 카메라 뒤·화면 밖의 등이 자리를 차지해, 정작 보이는 다리에 빛이 안 들어간다.
+// → 등 위치를 view-projection 으로 변환해 화면 안(가장자리 여유 포함)이면 먼저, 그 안에서 가까운 순.
+// 반환 positions: [x, y, z, 세기 배율] × count. 낮(lampEmissive = 0)에는 count 0 → 셰이더가 반복 없이 건너뛴다.
+function getBridgeLights(groups, lighting, camera, max = BRIDGE_SETTINGS.maxPointLights) {
+  const eye = camera.eye;
   const s = BRIDGE_SETTINGS;
   const intensity = s.pointIntensity * (lighting ? lighting.lampEmissive : 0);
   const all = groups.length ? collectBridgeLights(groups) : new Float32Array(0);
   const total = all.length / 4;
   if (intensity <= 0.001 || total === 0) return { positions: new Float32Array(0), count: 0, intensity: 0 };
   const order = Array.from({ length: total }, (_, i) => i);
-  const distanceSq = (i) => (all[i * 4] - eye[0]) ** 2 + (all[i * 4 + 1] - eye[1]) ** 2 + (all[i * 4 + 2] - eye[2]) ** 2;
-  const distances = order.map(distanceSq);
+  const m = multiply(camera.projection, camera.view);   // column-major
+  const margin = s.waterScatterRange;   // 빛이 퍼지는 거리만큼 화면 밖 등도 포함
+  const score = (i) => {
+    const x = all[i * 4];
+    const y = all[i * 4 + 1];
+    const z = all[i * 4 + 2];
+    const distanceSq = (x - eye[0]) ** 2 + (y - eye[1]) ** 2 + (z - eye[2]) ** 2;
+    const cx = m[0] * x + m[4] * y + m[8] * z + m[12];
+    const cy = m[1] * x + m[5] * y + m[9] * z + m[13];
+    const w = m[3] * x + m[7] * y + m[11] * z + m[15];
+    const onScreen = w > -margin && Math.abs(cx) <= w * 1.1 + margin && Math.abs(cy) <= w * 1.1 + margin;
+    return onScreen ? distanceSq : distanceSq + 1e9;
+  };
+  const distances = order.map(score);
   order.sort((a, b) => distances[a] - distances[b]);
   const count = Math.min(max, total);
   const positions = new Float32Array(count * 4);

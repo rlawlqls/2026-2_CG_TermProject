@@ -155,7 +155,7 @@
         });
 
       // 다리 등갓·발밑 조명 중 카메라에서 가까운 것을 실제 점광원으로 (C, bridge.js)
-      const bridgeLights = getBridgeLights(getBridgeLightGroups(map), lighting, camera.eye);
+      const bridgeLights = getBridgeLights(getBridgeLightGroups(map), lighting, camera);
       renderer.beginFrame(camera, lighting, spotlight, lampLights, bridgeLights);
       drawMap(renderer, map);
       drawIsland(renderer, island, map);   // 떠 있는 섬 몸체 (C)
