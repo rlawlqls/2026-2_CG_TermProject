@@ -163,6 +163,54 @@ function createTreePlacements(data, lakeRing) {
   return placements;
 }
 
+function createLampPlacements(data, lakeRing, treePlacements) {
+  const parkRing = data.parkBoundary[0].coordinates[0];
+  const buildingPoints = data.buildings.flatMap((feature) => feature.coordinates[0]);
+  const placements = [];
+  const isFarEnoughFrom = (point, points, minimum) => points.every(([x, z]) =>
+    Math.hypot(point[0] - x, point[1] - z) >= minimum);
+  const tryAdd = (point) => {
+    if (!isPointInsidePolygon(point, parkRing)) return;
+    if (isPointInsidePolygon(point, lakeRing)) return;
+    if (!isFarEnoughFrom(point, buildingPoints, 5.0)) return;
+    if (!isFarEnoughFrom(point, treePlacements, 3.5)) return;
+    if (!isFarEnoughFrom(point, placements, 20.0)) return;
+    placements.push(point);
+  };
+
+  data.paths.forEach((feature, featureIndex) => {
+    const polylines = feature.geometryType === 'Polygon'
+      ? feature.coordinates
+      : [feature.coordinates];
+    polylines.forEach((points) => {
+      let walked = 0;
+      for (let i = 0; i < points.length - 1; i++) {
+        const [x0, z0] = points[i];
+        const [x1, z1] = points[i + 1];
+        const dx = x1 - x0;
+        const dz = z1 - z0;
+        const length = Math.hypot(dx, dz);
+        if (length < 1e-5) continue;
+
+        const spacing = 28;
+        let nextDistance = spacing - (walked % spacing);
+        while (nextDistance < length) {
+          const t = nextDistance / length;
+          const side = (featureIndex + i + placements.length) % 2 === 0 ? 1 : -1;
+          const offset = 1.7 * side;
+          tryAdd([
+            x0 + dx * t - dz / length * offset,
+            z0 + dz * t + dx / length * offset,
+          ]);
+          nextDistance += spacing;
+        }
+        walked += length;
+      }
+    });
+  });
+  return placements;
+}
+
 // OSM의 중심선 좌표를 좌우로 넓혀 폭이 있는 띠 형태 Mesh로 만든다.
 // 교차로나 복잡한 접합부는 다음 단계에서 다듬고, 여기서는 선분별 사각형을 사용한다.
 function createPathMeshData(pathFeatures) {
@@ -388,6 +436,7 @@ function initMap(renderer) {
     dataLoaded: false,
     loadError: null,
     trees: [],
+    lamps: [],
   };
 
   fetch(DEOKJIN_MAP_DATA_URL)
@@ -418,6 +467,7 @@ function initMap(renderer) {
           mesh: renderer.createMesh(createHanokRoofMeshData(feature)),
         }));
       map.trees = createTreePlacements(data, lake.coordinates[0]);
+      map.lamps = createLampPlacements(data, lake.coordinates[0], map.trees);
       map.dataLoaded = true;
     })
     .catch((error) => {
@@ -508,6 +558,26 @@ function drawMap(renderer, map) {
       {
         baseColor: index % 2 === 0 ? [0.22, 0.52, 0.22] : [0.18, 0.45, 0.2],
         specular: 0.05,
+      }
+    );
+  });
+
+  const lighting = renderer.getLighting();
+  const lampGlow = lighting ? lighting.lampEmissive : 0;
+  map.lamps.forEach(([x, z]) => {
+    renderer.drawMesh(
+      map.meshes.treeTrunk,
+      multiply(translation(x, 2.05, z), scaling(0.08, 2.05, 0.08)),
+      { baseColor: [0.18, 0.2, 0.19], specular: 0.4, shininess: 28 }
+    );
+    renderer.drawMesh(
+      map.meshes.treeCrown,
+      multiply(translation(x, 4.28, z), scaling(0.23)),
+      {
+        baseColor: [1.0, 0.82, 0.48],
+        emissive: [lampGlow, lampGlow * 0.72, lampGlow * 0.3],
+        specular: 0.5,
+        shininess: 36,
       }
     );
   });
