@@ -2,22 +2,22 @@
 
 // ============================================================================
 // 눈 내림 효과 (담당: A) — 개인 자유 기능 (A)
-// 계약: initSnow(renderer) → snow
-//       updateSnow(snow, dt, eye)
+// 계약: initSnow(renderer, bounds) → snow
+//       updateSnow(snow, dt, bounds)
 //       drawSnow(renderer, snow, view, projection)
 //
 // 구현 방향 (계획서 5.6):
-//   - 카메라 주변 제한된 공간에 입자 300~800개
+//   - 공원 전체 지도 경계에 입자를 균일하게 배치
 //   - 매 프레임 아래로 이동, 바닥에 닿으면 위쪽에서 재생성
 //   - GL_POINTS + 별도의 간단한 shader (renderer.createProgram 사용)
 //   - 하나의 동적 Buffer (gl.DYNAMIC_DRAW + bufferSubData)
 //   - drawSnow 후에는 renderer.beginFrame 이 다음 프레임에 기본 program 을 다시 설정합니다.
 // ============================================================================
 
-const SNOW_COUNT = 600;
-const SNOW_HALF_WIDTH = 42;
-const SNOW_HALF_DEPTH = 42;
-const SNOW_HALF_HEIGHT = 24;
+const SNOW_COUNT = 1200;
+const SNOW_HORIZONTAL_PADDING = 8;
+const SNOW_BOTTOM = 0.3;
+const SNOW_TOP = 38;
 
 const SNOW_VERTEX_SHADER = `
   attribute vec3 aPosition;
@@ -46,19 +46,25 @@ function randomRange(min, max) {
   return min + Math.random() * (max - min);
 }
 
-function resetSnowParticle(snow, index, center, atTop = false) {
+function resetSnowParticle(snow, index, bounds, atTop = false) {
   const offset = index * 3;
-  const bottom = Math.max(0.3, center[1] - SNOW_HALF_HEIGHT);
-  const top = center[1] + SNOW_HALF_HEIGHT;
-  snow.positions[offset] = center[0] + randomRange(-SNOW_HALF_WIDTH, SNOW_HALF_WIDTH);
-  snow.positions[offset + 1] = atTop ? randomRange(top - 4, top) : randomRange(bottom, top);
-  snow.positions[offset + 2] = center[2] + randomRange(-SNOW_HALF_DEPTH, SNOW_HALF_DEPTH);
+  snow.positions[offset] = randomRange(
+    bounds.minX - SNOW_HORIZONTAL_PADDING,
+    bounds.maxX + SNOW_HORIZONTAL_PADDING
+  );
+  snow.positions[offset + 1] = atTop
+    ? randomRange(SNOW_TOP - 4, SNOW_TOP)
+    : randomRange(SNOW_BOTTOM, SNOW_TOP);
+  snow.positions[offset + 2] = randomRange(
+    bounds.minZ - SNOW_HORIZONTAL_PADDING,
+    bounds.maxZ + SNOW_HORIZONTAL_PADDING
+  );
   snow.fallSpeeds[index] = randomRange(4.0, 8.5);
   snow.driftX[index] = randomRange(-0.8, 0.8);
   snow.driftZ[index] = randomRange(-0.45, 0.45);
 }
 
-function initSnow(renderer) {
+function initSnow(renderer, bounds) {
   const gl = renderer.gl;
   const program = renderer.createProgram(SNOW_VERTEX_SHADER, SNOW_FRAGMENT_SHADER);
   const snow = {
@@ -74,9 +80,8 @@ function initSnow(renderer) {
     driftZ: new Float32Array(SNOW_COUNT),
   };
 
-  const initialCenter = [0, 12, 0];
   for (let index = 0; index < snow.count; index++) {
-    resetSnowParticle(snow, index, initialCenter);
+    resetSnowParticle(snow, index, bounds);
   }
 
   gl.bindBuffer(gl.ARRAY_BUFFER, snow.positionBuffer);
@@ -84,19 +89,20 @@ function initSnow(renderer) {
   return snow;
 }
 
-function updateSnow(snow, dt, center) {
-  const bottom = Math.max(0.3, center[1] - SNOW_HALF_HEIGHT);
+function updateSnow(snow, dt, bounds) {
   for (let index = 0; index < snow.count; index++) {
     const offset = index * 3;
     snow.positions[offset] += snow.driftX[index] * dt;
     snow.positions[offset + 1] -= snow.fallSpeeds[index] * dt;
     snow.positions[offset + 2] += snow.driftZ[index] * dt;
 
-    const outsideHorizontalVolume =
-      Math.abs(snow.positions[offset] - center[0]) > SNOW_HALF_WIDTH
-      || Math.abs(snow.positions[offset + 2] - center[2]) > SNOW_HALF_DEPTH;
-    if (snow.positions[offset + 1] < bottom || outsideHorizontalVolume) {
-      resetSnowParticle(snow, index, center, true);
+    const outsideMap =
+      snow.positions[offset] < bounds.minX - SNOW_HORIZONTAL_PADDING
+      || snow.positions[offset] > bounds.maxX + SNOW_HORIZONTAL_PADDING
+      || snow.positions[offset + 2] < bounds.minZ - SNOW_HORIZONTAL_PADDING
+      || snow.positions[offset + 2] > bounds.maxZ + SNOW_HORIZONTAL_PADDING;
+    if (snow.positions[offset + 1] < SNOW_BOTTOM || outsideMap) {
+      resetSnowParticle(snow, index, bounds, true);
     }
   }
 

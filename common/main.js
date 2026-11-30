@@ -75,7 +75,7 @@
     const renderer = createRenderer(gl);
     const map = initMap(renderer);
     const drone = initDrone(renderer);
-    const snow = initSnow(renderer);
+    const snow = initSnow(renderer, map.bounds);
     const input = createInput(state, {
       onReset: () => {
         resetDrone(drone);
@@ -105,7 +105,7 @@
 
       // 갱신
       updateDrone(drone, input.keys, dt, map.bounds);
-      if (state.snowEnabled) updateSnow(snow, dt, drone.position);
+      if (state.snowEnabled) updateSnow(snow, dt, map.bounds);
       updateCameraZoom(input.keys, state.cameraMode, dt);   // + / - 키 줌 (C)
 
       const camera = getCamera(state.cameraMode, drone, map.bounds, canvas.width / canvas.height, dt);
