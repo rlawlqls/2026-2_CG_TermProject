@@ -579,14 +579,10 @@ function initMap(renderer) {
         throw new Error('덕진호수 polygon을 지도 데이터에서 찾지 못했습니다.');
       }
       map.bounds = { ...data.metadata.bounds };
-<<<<<<< HEAD
       const lakeData = createLakeMeshData(lake.coordinates[0]);
       map.meshes.lake = renderer.createMesh(lakeData);
       map.water = initWater(renderer, lakeData);
       map.shoreline = initShoreline(renderer, lake.coordinates[0], data);
-      map.meshes.paths = renderer.createMesh(createPathMeshData(data.paths));
-=======
-      map.meshes.lake = renderer.createMesh(createLakeMeshData(lake.coordinates[0]));
       const bridgePaths = data.paths.filter((feature) =>
         isPathOverWater(feature, lake.coordinates[0])
       );
@@ -598,7 +594,6 @@ function initMap(renderer) {
       );
       map.meshes.bridgeDeck = renderer.createMesh(bridgeMeshData.deck);
       map.meshes.bridgeRails = renderer.createMesh(bridgeMeshData.rails);
->>>>>>> 97c14e6787691c0ae5174e6c5606cdc7b3a8c511
       map.meshes.buildings = data.buildings
         .filter((feature) => feature.geometryType === 'Polygon' && !isLibraryGate(feature))
         .map((feature) => ({
