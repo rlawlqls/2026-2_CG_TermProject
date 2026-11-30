@@ -52,12 +52,19 @@ const BRIDGE_SETTINGS = {
   lanternRoofSlab: 0.035,
   lanternRoofPeak: 0.07,
   // 등갓 빛 (밤에 lighting.lampEmissive 만큼 켜짐 — 가로등과 같이 켜지고 꺼진다)
-  lightColor: [1.0, 0.84, 0.58],   // 따뜻한 흰빛 (sRGB)
-  lanternGlow: 0.85,     // 등갓 유리 발광 세기
-  poolStrength: 0.42,    // 상판 위 빛 웅덩이 세기
-  poolInner: 0.1,        // 빛 웅덩이: 다리 중심선에서 이 거리 ~ poolOuter 까지 (난간 쪽이 가장 밝음)
+  lightColor: [1.0, 0.76, 0.42],   // 따뜻한 금빛 (sRGB)
+  lanternGlow: 1.0,      // 등갓 유리 발광 세기
+  handrailGlow: 0.2,     // 등갓 빛을 받은 손잡이·골조의 은은한 밝기 (emissive 비율)
+  frameGlow: 0.06,
+  poolStrength: 0.65,    // 상판 위 빛 (난간 쪽이 진하고 가운데로 갈수록 옅게, 다리 전체에 이어짐)
+  poolInner: 0.0,        // 빛 웅덩이: 다리 중심선에서 이 거리 ~ poolOuter 까지
   poolOuter: 1.42,
   poolLift: 0.012,       // 상판 위로 띄우는 높이 (z-fighting 방지)
+  haloSize: 0.55,        // 등갓 둘레 빛 번짐(halo) 반지름
+  haloStrength: 0.6,
+  spillWidth: 2.4,       // 다리 양옆 수면으로 번지는 빛의 폭
+  spillStrength: 0.7,
+  spillY: 0.05,          // 수면(0.02, 물결 ±0.012) 바로 위
   // 물가 경사로 (물가선에서 다리 안쪽으로)
   rampLength: 5.0,
   rampMaxShare: 0.6,     // 짧은 다리는 경사로가 전체 길이의 이 비율까지만
@@ -105,6 +112,7 @@ function createBridgeRailParts() {
     handrail: createBridgeBuilder(),
     lantern: createBridgeBuilder(),
     roof: createBridgeBuilder(),
+    halo: createBridgeBuilder(),   // 등갓 둘레 빛 번짐 (가산 혼합)
     posts: [],
     spans: [],
   };
@@ -278,6 +286,16 @@ function appendBridgePostGeometry(parts, point, y, dir) {
   appendBridgeColumn(parts.lantern, point, top, roofY, s.lanternHalf, dir);
   appendBridgeColumn(parts.roof, point, roofY, roofY + s.lanternRoofSlab, s.lanternRoofHalf, dir);
   appendBridgePyramid(parts.roof, point, roofY + s.lanternRoofSlab, s.lanternRoofHalf, s.lanternRoofPeak, dir);
+  appendBridgeHalo(parts.halo, [point[0], top + s.lanternHeight * 0.5, point[1]], s.haloSize);
+}
+
+// 등갓 빛 번짐: 등갓 중심을 지나는 서로 수직인 판 3장(세로 2장 + 가로 1장)에 둥근 빛 텍스처를 붙인다.
+// 카메라를 향해 매 프레임 돌리는 대신(정점 셰이더 수정 필요) 판 3장을 겹쳐 어느 방향에서 봐도 둥글게 보이게 한다.
+function appendBridgeHalo(builder, [x, y, z], r) {
+  const uv = BRIDGE_QUAD_UV;
+  pushBridgePolygon(builder, [[x - r, y - r, z], [x + r, y - r, z], [x + r, y + r, z], [x - r, y + r, z]], [0, 0, 1], uv);
+  pushBridgePolygon(builder, [[x, y - r, z - r], [x, y - r, z + r], [x, y + r, z + r], [x, y + r, z - r]], [1, 0, 0], uv);
+  pushBridgePolygon(builder, [[x - r, y, z - r], [x + r, y, z - r], [x + r, y, z + r], [x - r, y, z + r]], [0, 1, 0], uv);
 }
 
 // 기둥 사이 한 칸: 아래·위 가로대, 손잡이, 세로살. a, b 는 (x, z), ya, yb 는 그 자리 상판 높이.
@@ -323,9 +341,9 @@ function appendBridgeRailRun(parts, a, b, y) {
 // 기둥이 선 점열을 따라 바닥 위에 빛 웅덩이 판을 깐다. (다리 상판, 정자 섬 바닥 공용)
 // inner[i], outer[i]: 점 i 의 안쪽·난간 쪽 (x, z), ys[i]: 그 자리 바닥 높이.
 // 점 i 마다 앞·뒤 이웃 점과의 중간까지 판 두 장. u: 0(안쪽) → 1(난간 쪽), v: 0(앞 중간) → 0.5(기둥) → 1(뒤 중간).
-// 텍스처 알파가 (u=1, v=0.5)에서 가장 진하고 판 가장자리(u=0, v=0, v=1)에서 0이라 이웃 판과 이어 붙어도 경계가 안 보인다.
-function appendBridgeGlowStrip(builder, inner, outer, ys, closed) {
-  const lift = BRIDGE_SETTINGS.poolLift;
+// 텍스처 알파는 v=0 과 v=1 에서 같은 값이라 이웃 판과 이어 붙어도 경계가 안 보인다 (createBridgeLightCanvas).
+// include(i): false 인 점이 끼인 판은 건너뛴다 (예: 수면 빛은 물 위 구간에만).
+function appendBridgeGlowStrip(builder, inner, outer, ys, closed, lift = BRIDGE_SETTINGS.poolLift, include = () => true) {
   const count = inner.length;
   const point = (line, i, y) => [line[i][0], y, line[i][1]];
   const midPoint = (line, i, k, y) => [(line[i][0] + line[k][0]) / 2, y, (line[i][1] + line[k][1]) / 2];
@@ -333,7 +351,7 @@ function appendBridgeGlowStrip(builder, inner, outer, ys, closed) {
     const prev = i > 0 ? i - 1 : (closed ? count - 1 : -1);
     const next = i < count - 1 ? i + 1 : (closed ? 0 : -1);
     [[prev, 0], [next, 1]].forEach(([k, vEdge]) => {
-      if (k < 0 || k === i) return;
+      if (k < 0 || k === i || !include(i) || !include(k)) return;
       const y = ys[i] + lift;
       const yMid = (ys[i] + ys[k]) / 2 + lift;
       pushBridgePolygon(builder, [
@@ -643,6 +661,7 @@ function createBridgeMeshData(polylines, options = {}) {
     deck: createBridgeBuilder(),
     stone: createBridgeBuilder(),
     glow: createBridgeBuilder(),   // 등갓 아래 빛 웅덩이 (가산 혼합 데칼)
+    spill: createBridgeBuilder(),  // 다리 양옆 수면으로 번지는 빛 (가산 혼합 데칼)
     ...createBridgeRailParts(),
   };
   const onLand = (p) => options.lakeRing && !isPointInsidePolygon(p, options.lakeRing);
@@ -796,8 +815,13 @@ function createBridgeMeshData(polylines, options = {}) {
     }
 
     // 등갓 빛 웅덩이: 양쪽 난간 기둥(점 i)마다 상판 위에 깐다 (appendBridgeGlowStrip)
+    // 수면 빛: 물 위 구간(상판이 제 높이인 곳)의 양옆 수면에, 상판 가장자리에서 바깥으로 옅어지게 깐다.
+    const waterLevel = ys.map(() => s.spillY);
+    const overWater = (i) => ys[i] > s.deckTop - 0.01 && !onLand(pts[i]);
     [1, -1].forEach((side) => {
       appendBridgeGlowStrip(parts.glow, at(side * s.poolInner), at(side * s.poolOuter), ys, closed);
+      appendBridgeGlowStrip(parts.spill, at(side * (s.halfWidth + s.spillWidth)), at(side * (s.halfWidth + 0.02)),
+        waterLevel, closed, 0, overWater);
     });
     if (closed) return;
 
@@ -836,6 +860,8 @@ function createBridgeMeshData(polylines, options = {}) {
     const fanUv = fan.map(([x, z]) => [x / (s.halfWidth * 2), z / s.plankRepeat]);
     pushBridgePolygon(parts.deck, fan.map(([x, z]) => [x, s.deckTop, z]), [0, 1, 0], fanUv);
     pushBridgePolygon(parts.deck, fan.map(([x, z]) => [x, s.deckTop - s.deckThickness, z]), [0, -1, 0], fanUv);
+    // 교차점 상판에도 빛이 끊기지 않게: 'pool' 텍스처에서 갈래 끝(기둥 사이, 가운데 쪽)과 비슷한 밝기의 한 점을 고르게 쓴다
+    pushBridgePolygon(parts.glow, fan.map(([x, z]) => [x, s.deckTop + s.poolLift, z]), [0, 1, 0], fan.map(() => [0.6, 0]));
     ends.forEach((end, i) => {
       const next = ends[(i + 1) % ends.length];
       const edge = [next.deckRight[0] - end.deckLeft[0], next.deckRight[1] - end.deckLeft[1]];
@@ -866,8 +892,13 @@ function uploadBridgeParts(renderer, meshData) {
     .map(([part, list]) => [part, list.map((data) => renderer.createMesh(data))]));
 }
 
-// 빛 웅덩이 모양: 알파가 (u=1, v=0.5) 에서 1, 거리 1(가로)·0.5(세로) 에서 0 으로 부드럽게 줄어드는 흰 텍스처
-function createBridgeGlowCanvas() {
+// 가산 혼합 빛 텍스처 (흰색, 모양은 알파). kind:
+//   'pool'  상판 위 빛: 난간 쪽(u=1) 1 → 가운데(u=0) 0.3, 기둥(v=0.5) 1 → 기둥 사이(v=0, 1) 0.55
+//           → 기둥 사이에도 빛이 끊기지 않고, 양쪽 판이 가운데서 만나 0.6 정도로 이어진다.
+//   'spill' 수면 빛: 상판 가장자리(u=1) 1 → 바깥(u=0) 0 (제곱으로 빠르게), 기둥 앞이 더 밝게
+//   'halo'  등갓 빛 번짐: 판 가운데 1 → 둘레 0 (둥근 모양)
+// v 방향 혹(bump) = 0.5 + 0.5·cos(2π(v − 0.5)) : 기둥(v=0.5)에서 1, 판 끝(v=0, 1)에서 0.
+function createBridgeLightCanvas(kind) {
   const size = 64;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -878,47 +909,79 @@ function createBridgeGlowCanvas() {
     for (let x = 0; x < size; x++) {
       const u = (x + 0.5) / size;
       const v = (y + 0.5) / size;
-      const d = Math.min(1, Math.hypot(1 - u, (v - 0.5) / 0.5));
-      const t = d * d * (3 - 2 * d);   // smoothstep(0, 1, d)
+      const bump = 0.5 + 0.5 * Math.cos(2 * Math.PI * (v - 0.5));
+      let alpha;
+      if (kind === 'pool') {
+        alpha = (0.3 + 0.7 * Math.pow(u, 1.5)) * (0.55 + 0.45 * bump);
+      } else if (kind === 'spill') {
+        alpha = u * u * (0.45 + 0.55 * bump);
+      } else {
+        const d = Math.min(1, Math.hypot(u - 0.5, v - 0.5) / 0.5);
+        alpha = Math.pow(1 - d, 2.2);
+      }
       const index = (y * size + x) * 4;
       image.data[index] = 255;
       image.data[index + 1] = 255;
       image.data[index + 2] = 255;
-      image.data[index + 3] = Math.round(255 * (1 - t) * (1 - t));
+      image.data[index + 3] = Math.round(255 * alpha);
     }
   }
   ctx.putImageData(image, 0, 0);
   return canvas;
 }
 
-// 빛 웅덩이 텍스처는 다리·정자 섬이 함께 쓰므로 처음 그릴 때 한 번만 만든다.
-let bridgeGlowTexture = null;
-function getBridgeGlowTexture(renderer) {
-  if (!bridgeGlowTexture) bridgeGlowTexture = renderer.createCanvasTexture(createBridgeGlowCanvas());
-  return bridgeGlowTexture;
+// 빛 텍스처는 다리·정자 섬이 함께 쓰므로 처음 그릴 때 종류별로 한 번만 만든다.
+const bridgeLightTextures = {};
+function getBridgeLightTexture(renderer, kind) {
+  if (!bridgeLightTextures[kind]) bridgeLightTextures[kind] = renderer.createCanvasTexture(createBridgeLightCanvas(kind));
+  return bridgeLightTextures[kind];
 }
 
 // 있는 재질만 그린다. 정자 난간처럼 deck 이 없으면 상판은 건너뛴다.
-// 밤에는 lighting.lampEmissive(0~1, 가로등과 같은 값)만큼 등갓 유리가 빛나고, 빛 웅덩이(glow)를 더한다.
+// 밤에는 lighting.lampEmissive(0~1, 가로등과 같은 값)만큼 등갓 유리가 빛나고,
+// 손잡이·골조도 등갓 빛을 받은 것처럼 은은하게 밝아진다.
 function drawBridgeParts(renderer, meshes, plankTexture = null) {
   const s = BRIDGE_SETTINGS;
   const model = identity();
   const lighting = renderer.getLighting();
   const lampOn = lighting ? lighting.lampEmissive : 0;
+  const glowOf = (strength) => s.lightColor.map((c) => c * strength * lampOn);
   Object.entries(BRIDGE_MATERIALS).forEach(([part, material]) => {
     if (!meshes[part]) return;
     let m = material;
     if (part === 'deck') m = { ...material, texture: plankTexture };
-    if (part === 'lantern') m = { ...material, emissive: s.lightColor.map((c) => c * s.lanternGlow * lampOn) };
+    if (part === 'lantern') m = { ...material, emissive: glowOf(s.lanternGlow) };
+    if (part === 'handrail') m = { ...material, emissive: glowOf(s.handrailGlow) };
+    if (part === 'frame') m = { ...material, emissive: glowOf(s.frameGlow) };
     meshes[part].forEach((mesh) => renderer.drawMesh(mesh, model, m));
   });
-  if (meshes.glow && lampOn > 0.01) {
-    // 가산 혼합 데칼 (shaders.js 의 uBeamMode && uUseTexture 분기)
-    const glow = {
-      beam: true, texture: getBridgeGlowTexture(renderer), emissive: s.lightColor, opacity: s.poolStrength * lampOn,
-    };
-    meshes.glow.forEach((mesh) => renderer.drawMesh(mesh, model, glow));
-  }
+}
+
+// 등갓 빛의 가산 혼합 효과(상판 위 빛, 수면 빛, 등갓 빛 번짐)를 그린다.
+// 수면(반투명)보다 나중에 그려야 물에 가려 흐려지지 않으므로 main.js 에서 drawWater 다음에 부른다.
+// groups: [다리 Mesh 묶음, 정자 섬 난간 Mesh 묶음, ...]
+function drawBridgeLights(renderer, groups) {
+  const s = BRIDGE_SETTINGS;
+  const lighting = renderer.getLighting();
+  const lampOn = lighting ? lighting.lampEmissive : 0;
+  if (lampOn <= 0.01) return;
+  const model = identity();
+  const layers = [
+    ['glow', 'pool', s.poolStrength],
+    ['spill', 'spill', s.spillStrength],
+    ['halo', 'halo', s.haloStrength],
+  ];
+  groups.forEach((meshes) => {
+    if (!meshes) return;
+    layers.forEach(([part, kind, strength]) => {
+      if (!meshes[part]) return;
+      // 가산 혼합 데칼 (shaders.js 의 uBeamMode && uUseTexture 분기)
+      const material = {
+        beam: true, texture: getBridgeLightTexture(renderer, kind), emissive: s.lightColor, opacity: strength * lampOn,
+      };
+      meshes[part].forEach((mesh) => renderer.drawMesh(mesh, model, material));
+    });
+  });
 }
 
 function createBridgeMeshes(renderer, meshData) {
@@ -942,5 +1005,6 @@ window.appendBridgeRailSpan = appendBridgeRailSpan;
 window.appendBridgePost = appendBridgePost;
 window.uploadBridgeParts = uploadBridgeParts;
 window.drawBridgeParts = drawBridgeParts;
+window.drawBridgeLights = drawBridgeLights;
 window.createBridgeBuilder = createBridgeBuilder;
 window.appendBridgeGlowStrip = appendBridgeGlowStrip;
