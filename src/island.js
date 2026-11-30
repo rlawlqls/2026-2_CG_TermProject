@@ -7,7 +7,7 @@
 //       clipPathsToOutline(pathFeatures, outline)    → 섬 밖으로 나간 산책로를 가장자리에서 자른 목록
 //       createIslandMask(outline, cellSize)          → (x, z) => 섬 안쪽인지 (눈 입자용)
 //       initIsland(renderer) → island
-//       drawIsland(renderer, island, map)            ← map.islandOutline (없으면 map.bounds 직사각형)
+//       drawIsland(renderer, island, map)            ← map.islandOutline (없으면 그리지 않음)
 //       getIslandExtent(bounds) → { centerX, centerZ, halfWidth, halfDepth, rimDepth }
 //
 // 땅 모양: 직사각형 대신 공원 경계(가장 바깥 산책로를 따라가는 선, map JSON 의 parkBoundary)를
@@ -369,14 +369,6 @@ function createSlabMeshData(outline, thickness) {
   return islandToMeshData(data);
 }
 
-// 지도 JSON 이 로드되기 전에는 bounds 직사각형을 외곽선으로 씁니다.
-function islandBoundsOutline(bounds) {
-  return [
-    [bounds.minX, bounds.maxZ], [bounds.maxX, bounds.maxZ],
-    [bounds.maxX, bounds.minZ], [bounds.minX, bounds.minZ],
-  ];
-}
-
 function initIsland(renderer) {
   return {
     mesh: null,
@@ -385,15 +377,16 @@ function initIsland(renderer) {
   };
 }
 
-// 외곽선(지도 로딩 후 map.islandOutline)이 바뀌었을 때만 메시를 다시 만듭니다.
+// 외곽선(지도 로딩 후 map.islandOutline)이 생기거나 바뀌었을 때만 메시를 다시 만듭니다.
+// 외곽선이 없으면(지도 로딩 전) 그리지 않습니다. 예전에는 bounds 직사각형으로 대신 그려서
+// F5 직후 네모난 흙 판이 잠깐 보였습니다.
 function drawIsland(renderer, island, map) {
-  const bounds = map.bounds;
-  const source = map.islandOutline
-    || [bounds.minX, bounds.maxX, bounds.minZ, bounds.maxZ].join(',');
-  if (source !== island.source) {
-    const outline = map.islandOutline || islandBoundsOutline(bounds);
-    island.mesh = renderer.createMesh(createSlabMeshData(outline, getIslandExtent(bounds).rimDepth));
-    island.source = source;
+  if (!map.islandOutline) return;
+  if (map.islandOutline !== island.source) {
+    island.mesh = renderer.createMesh(
+      createSlabMeshData(map.islandOutline, getIslandExtent(map.bounds).rimDepth)
+    );
+    island.source = map.islandOutline;
   }
   renderer.drawMesh(island.mesh, identity(), {
     texture: island.texture,

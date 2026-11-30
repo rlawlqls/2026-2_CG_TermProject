@@ -130,6 +130,18 @@
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
       renderer.drawSky(camera, lighting);   // 하늘 그라데이션·해·달·별, 지평선 아래 옅은 하늘 (C)
+
+      // 지도 데이터(JSON)는 fetch 로 비동기 로딩되고, 도착 후 섬·물·건물 메시를 만드는 데 시간이 걸립니다.
+      // 그 전에는 map.js 의 직사각형 임시 지면밖에 없어 F5 직후 네모난 땅이 잠깐 보였으므로,
+      // 로딩이 끝날 때까지(map.dataLoaded) 하늘만 그리고 HUD 에 안내를 띄웁니다. (C)
+      if (!map.dataLoaded) {
+        status.textContent = map.loadError
+          ? `지도 데이터를 불러오지 못했습니다: ${map.loadError.message}`
+          : '지도 불러오는 중…';
+        requestAnimationFrame(frame);
+        return;
+      }
+
       renderer.beginFrame(camera, lighting, spotlight, lampLights);
       drawMap(renderer, map);
       drawIsland(renderer, island, map);   // 떠 있는 섬 몸체 (C)
