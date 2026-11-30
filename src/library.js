@@ -139,14 +139,30 @@ function findLibrarySite(data) {
   const footprint = openRing(building.coordinates[0]);
   const gates = data.buildings
     .filter((feature) => feature.building === 'roof' && feature.geometryType === 'Polygon')
-    .map((feature) => ringCentroid(openRing(feature.coordinates[0])))
-    .filter((center) => libraryDistanceToRing(center, footprint) < 25);
+    .map((feature) => {
+      const ring = openRing(feature.coordinates[0]);
+      const center = ringCentroid(ring);
+      let axis = [1, 0];
+      let longest = 0;
+      ring.forEach((point, index) => {
+        const next = ring[(index + 1) % ring.length];
+        const dx = next[0] - point[0];
+        const dz = next[1] - point[1];
+        const length = Math.hypot(dx, dz);
+        if (length > longest) {
+          longest = length;
+          axis = [dx / length, dz / length];
+        }
+      });
+      return { center, axis };
+    })
+    .filter((gate) => libraryDistanceToRing(gate.center, footprint) < 25);
   // 건물에 2.5m 이내로 붙은 포장 산책로 = 안마당 동선
   const courtyardPoints = data.paths
     .filter((feature) => feature.geometryType === 'LineString')
     .filter((feature) => feature.coordinates.some((p) => libraryDistanceToRing(p, footprint) < 2.5))
     .flatMap((feature) => feature.coordinates);
-  const hull = libraryConvexHull([...footprint, ...gates, ...courtyardPoints]);
+  const hull = libraryConvexHull([...footprint, ...gates.map((gate) => gate.center), ...courtyardPoints]);
   const site = libraryOffsetConvex(hull, LIBRARY_SETTINGS.siteMargin);
   return { building, footprint, gates, site };
 }
@@ -430,46 +446,105 @@ function createLibraryMeshes(info) {
   };
 }
 
-// 건물과 떨어진 대지 변(안마당 쪽)에만 기와 담장을 세우고, 문·다리 입구는 비운다.
+// 실제 연화정처럼 건물이 둘러싸지 않은 안마당 쪽에만 낮은 돌담을 잇는다.
+// 긴 변을 통째로 제외하지 않고 짧게 나눠 판정해, 건물 모서리부터 자연스럽게 이어지게 한다.
 function createLibraryWallMeshes(info, openings) {
   const s = PAVILION_SETTINGS;
   const L = LIBRARY_SETTINGS;
   const cube = createCube();
+  const tile = createSphere(5, 6);
+  const base = createPavilionBuilder();
+  const trim = createPavilionBuilder();
   const body = createPavilionBuilder();
+  const courses = createPavilionBuilder();
+  const tileEnds = createPavilionBuilder();
   const cap = createPavilionBuilder();
+  // 기존 담장 모양은 유지하고 위치만 물가 쪽(오른쪽)으로 이동한다.
   const wallLine = libraryOffsetConvex(info.site, -0.45);
-  const center = ringCentroid(wallLine);
-  const halfHeight = L.wallHeightCourtyard * 0.5;
+  const wallCenter = ringCentroid(wallLine);
+  const baseHeight = 0.46;
+  const trimHeight = 0.1;
+  const bodyHeight = L.wallHeightCourtyard - baseHeight - trimHeight;
+  const segmentLength = 0.4;
+  const buildingClearance = 1.6;
+  // 기둥 바깥면(1.18m)보다 담장 중심선을 더 일찍 끝낸다.
+  // 폭 0.32m인 기와 덮개의 끝만 기둥에 닿아 통행 공간을 침범하지 않는다.
+  const gateHalfWidth = 1.5;
 
   wallLine.forEach((a, i) => {
     const b = wallLine[(i + 1) % wallLine.length];
-    const mid = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
-    if (libraryDistanceToRing(mid, info.footprint) < 4.0) return;
+    const [nx, nz] = outwardEdgeNormal(a, b, wallCenter);
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const dir = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
-    // 이 변에 걸린 입구를 변 위의 구간 [t-gap, t+gap] 으로 바꿔 빼낸다.
-    const cuts = openings
-      .filter((p) => libraryDistanceToSegment(p, a, b) < 2.2)
-      .map((p) => (p[0] - a[0]) * dir[0] + (p[1] - a[1]) * dir[1])
-      .map((t) => [t - L.gateClearance, t + L.gateClearance])
-      .sort((x, y) => x[0] - y[0]);
-    let start = 0;
-    const pieces = [];
-    cuts.forEach(([c0, c1]) => {
-      if (c0 > start) pieces.push([start, Math.min(c0, length)]);
-      start = Math.max(start, c1);
-    });
-    if (start < length) pieces.push([start, length]);
-    pieces.forEach(([t0, t1]) => {
-      if (t1 - t0 < 0.4) return;
-      const p0 = [a[0] + dir[0] * t0, a[1] + dir[1] * t0];
-      const p1 = [a[0] + dir[0] * t1, a[1] + dir[1] * t1];
-      appendPavilionBar(body, cube, p0, p1, s.platformTop + halfHeight, 0.18, halfHeight);
+    const steps = Math.max(1, Math.ceil(length / segmentLength));
+    for (let step = 0; step < steps; step++) {
+      const t0 = length * step / steps;
+      const t1 = length * (step + 1) / steps;
+      const tm = (t0 + t1) * 0.5;
+      const mid = [a[0] + dir[0] * tm, a[1] + dir[1] * tm];
+      // 건물 바로 옆 변에는 담장을 두지 않고, ㄱ자 안마당의 열린 변에만 둔다.
+      if (libraryDistanceToRing(mid, info.footprint) < buildingClearance) continue;
+      // 검은 기와 덮개의 폭까지 고려한 문 여유 공간을 비운다.
+      if (info.gates.some((gate) =>
+        Math.hypot(gate.center[0] - mid[0], gate.center[1] - mid[1]) < gateHalfWidth)) {
+        continue;
+      }
+      // 다리가 닿는 곳은 사람과 드론이 지날 수 있도록 조금 더 넓게 비운다.
+      if (openings.some((opening) => Math.hypot(opening[0] - mid[0], opening[1] - mid[1]) < L.gateClearance)) {
+        continue;
+      }
+      const snapToGatePillar = (point) => {
+        let snapped = point;
+        let nearest = Infinity;
+        info.gates.forEach((gate) => {
+          const distanceToGate = Math.hypot(point[0] - gate.center[0], point[1] - gate.center[1]);
+          if (distanceToGate > gateHalfWidth + 0.22) return;
+          [-1, 1].forEach((side) => {
+            const pillar = [
+              gate.center[0] + gate.axis[0] * gateHalfWidth * side,
+              gate.center[1] + gate.axis[1] * gateHalfWidth * side,
+            ];
+            const distance = Math.hypot(point[0] - pillar[0], point[1] - pillar[1]);
+            if (distance < nearest) {
+              nearest = distance;
+              snapped = pillar;
+            }
+          });
+        });
+        return snapped;
+      };
+      const p0 = snapToGatePillar([a[0] + dir[0] * t0, a[1] + dir[1] * t0]);
+      const p1 = snapToGatePillar([a[0] + dir[0] * t1, a[1] + dir[1] * t1]);
+      appendPavilionBar(base, cube, p0, p1, s.platformTop + baseHeight * 0.5, 0.22, baseHeight * 0.5);
+      appendPavilionBar(trim, cube, p0, p1,
+        s.platformTop + baseHeight + trimHeight * 0.5, 0.24, trimHeight * 0.5);
+      appendPavilionBar(body, cube, p0, p1,
+        s.platformTop + baseHeight + trimHeight + bodyHeight * 0.5, 0.18, bodyHeight * 0.5);
+      // 황토색 몸체의 얇은 가로 줄로 사진의 층층이 쌓인 벽돌 느낌을 낸다.
+      [0.1, 0.22, 0.34].forEach((offset) => {
+        appendPavilionBar(courses, cube, p0, p1,
+          s.platformTop + baseHeight + trimHeight + offset, 0.19, 0.012);
+      });
       appendPavilionBar(cap, cube, p0, p1, s.platformTop + L.wallHeightCourtyard + 0.06, 0.32, 0.08);
-    });
+      const tileMid = [(p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5];
+      appendPavilionCube(tileEnds, tile, multiply(
+        translation(
+          tileMid[0] + nx * 0.25,
+          s.platformTop + L.wallHeightCourtyard - 0.01,
+          tileMid[1] + nz * 0.25
+        ),
+        scaling(0.075, 0.075, 0.055)
+      ));
+    }
   });
-  void center;
-  return { body: finishPavilionMesh(body), cap: finishPavilionMesh(cap) };
+  return {
+    base: finishPavilionMesh(base),
+    trim: finishPavilionMesh(trim),
+    body: finishPavilionMesh(body),
+    courses: finishPavilionMesh(courses),
+    tileEnds: finishPavilionMesh(tileEnds),
+    cap: finishPavilionMesh(cap),
+  };
 }
 
 function initLibrary(renderer, data, bridgePolylines) {
@@ -483,7 +558,7 @@ function initLibrary(renderer, data, bridgePolylines) {
     info,
     site: toGpu(createLibrarySiteMeshes(info.site)),
     building: toGpu(createLibraryMeshes(info)),
-    walls: toGpu(createLibraryWallMeshes(info, [...clipped.openEnds, ...info.gates])),
+    walls: toGpu(createLibraryWallMeshes(info, clipped.openEnds)),
   };
   return { library, polylines: clipped.polylines, openEnds: clipped.openEnds };
 }
@@ -496,8 +571,12 @@ function drawLibrary(renderer, library, textures) {
     ambient: 0.9, diffuse: 0.85, specular: 0.08, shininess: 8,
   });
   renderer.drawMesh(library.site.rock, model, { baseColor: [0.5, 0.49, 0.46], specular: 0.06, shininess: 8 });
-  renderer.drawMesh(library.walls.body, model, { baseColor: [0.84, 0.82, 0.77], specular: 0.06 });
-  renderer.drawMesh(library.walls.cap, model, { baseColor: [0.2, 0.22, 0.23], specular: 0.25, shininess: 20 });
+  renderer.drawMesh(library.walls.base, model, { baseColor: [0.72, 0.7, 0.65], specular: 0.08, shininess: 8 });
+  renderer.drawMesh(library.walls.trim, model, { baseColor: [0.8, 0.77, 0.7], specular: 0.08, shininess: 8 });
+  renderer.drawMesh(library.walls.body, model, { baseColor: [0.56, 0.38, 0.22], specular: 0.05, shininess: 8 });
+  renderer.drawMesh(library.walls.courses, model, { baseColor: [0.34, 0.22, 0.13], specular: 0.04, shininess: 6 });
+  renderer.drawMesh(library.walls.tileEnds, model, { baseColor: [0.9, 0.88, 0.82], specular: 0.12, shininess: 12 });
+  renderer.drawMesh(library.walls.cap, model, { baseColor: [0.13, 0.15, 0.15], specular: 0.25, shininess: 20 });
 
   const b = library.building;
   renderer.drawMesh(b.plinth, model, {
