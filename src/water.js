@@ -2,7 +2,12 @@
 
 // 수면만의 설정. 높이는 기존 호수 y=0.02를 기준으로 합니다.
 const WATER_SETTINGS = Object.freeze({
-  amplitude: 0.012, speed: 1.625, opacity: 0.44, // speed: 기존 0.65의 2.5배
+  // 물결: 정점 변위와 법선은 같은 waterWave()에서 나오며, 세부 잔물결은 fragment shader에서만 더합니다.
+  amplitude: 0.08, speed: 2.5, opacity: 0.44,
+  waveFrequency: 2.5,      // waterWave() 공간 주파수 배율 (파장 약 5.6~11.4 unit)
+  detailStrength: 0.07,    // fragment 세부 잔물결의 기울기 세기 (rms 약 1.8°, 최대 약 6.7°)
+  detailFadeStart: 25, detailFadeEnd: 140, // 이 거리 사이에서 세부 잔물결을 줄여 먼 곳의 깜빡임 방지
+  maxSlope: 0.22,          // 합성 기울기 상한(약 12°). 과도한 굴곡 방지
   // 환경(하늘) 반사: 해 높이에 따라 낮 값 ↔ 밤 값으로 부드럽게 바뀝니다.
   dayReflection: 0.65, nightReflection: 0.42,
   // 주광원 Specular. 낮에는 해 원반 색(정오 흰색 → 일출·노을 주황), 밤에는 달빛 색을 씁니다.
@@ -10,14 +15,14 @@ const WATER_SETTINGS = Object.freeze({
   moonSpecular: 0.7, moonShininess: 220, moonColor: [0.78, 0.86, 1.0],
   // 드론 탐조등 Specular
   spotSpecular: 1.6, spotShininess: 110,
-  normalStrength: 0.3, textureScale: 0.09,
+  normalStrength: 0.08, textureScale: 0.09,
   surfaceY: 0.02,
   color: [0.05, 0.25, 0.48], // 호수 전체 수면 색(가장자리·중심부 동일)
   // 수심 불투명도: 정규화 수심(0=물가, 1=최대 깊이)을 smoothstep(start,end)로 보간합니다.
   depthOpacityStart: 0.04, depthOpacityEnd: 0.92,
   deepOpacity: 0.62, // 중심부 불투명도. 가장자리는 opacity, 그 사이는 위 구간으로 보간
   shoreOpacity: 0.13,
-  shoreRippleStrength: 0.004,
+  shoreRippleStrength: 0.02,
   // 가로등: lampStrength는 수면을 밝히는 빛, lampSpecular는 수면에 비친 등불 반사(멀리까지 유지)
   lampStrength: 2.4, lampSpecular: 1.6, lampShininess: 70, lampHeight: 4.22, maxLamps: 8,
   subdivisions: 3,
@@ -96,15 +101,17 @@ function createWaterMeshData(lake) {
 function clampWater(v) { return Math.max(0,Math.min(1,v)); }
 
 // 두 shader가 같은 방향·주파수·시간과 편미분을 사용합니다. 반환값: 높이, dH/dX, dH/dZ.
+// 파수 벡터 (kx, kz)를 한 곳에서 정의하고 위상과 편미분에 똑같이 써서, 주파수를 바꿔도 법선이 어긋나지 않습니다.
+//   h = Σ w·sin(kx·x + kz·z + ω·t + φ),  ∂h/∂x = Σ w·kx·cos(…),  ∂h/∂z = Σ w·kz·cos(…)
 const WATER_WAVE_GLSL = `
+  uniform mediump float uWaveFrequency;
   vec3 waterWave(vec2 position, float time) {
-    vec4 phase=vec4(dot(position,vec2(0.19,0.11)),dot(position,vec2(-0.13,0.27)),
-      dot(position,vec2(0.37,-0.21)),dot(position,vec2(-0.29,-0.34)))
-      +time*vec4(0.83,-1.17,0.61,-1.43)+vec4(0.0,1.8,4.1,0.7);
+    vec4 kx=vec4(0.19,-0.13,0.37,-0.29)*uWaveFrequency;
+    vec4 kz=vec4(0.11,0.27,-0.21,-0.34)*uWaveFrequency;
+    vec4 phase=kx*position.x+kz*position.y+time*vec4(0.83,-1.17,0.61,-1.43)+vec4(0.0,1.8,4.1,0.7);
     vec4 weights=vec4(0.5,0.3,0.17,0.1);
-    return vec3(dot(sin(phase),weights),
-      dot(cos(phase)*weights,vec4(0.19,-0.13,0.37,-0.29)),
-      dot(cos(phase)*weights,vec4(0.11,0.27,-0.21,-0.34)));
+    vec4 c=cos(phase)*weights;
+    return vec3(dot(sin(phase),weights),dot(c,kx),dot(c,kz));
   }
   vec3 waterSurface(vec2 position, float time, vec3 shore) {
     vec3 wave=waterWave(position,time);
@@ -154,6 +161,9 @@ const WATER_FRAGMENT_SHADER = `
   uniform mediump float uAmplitude;
   uniform mediump float uShoreRippleStrength;
   uniform float uNormalStrength;
+  uniform float uDetailStrength;
+  uniform vec2 uDetailFade;
+  uniform float uMaxSlope;
   uniform float uOpacity;
   uniform float uReflection;
   uniform vec3 uKeyColor;
@@ -188,6 +198,26 @@ const WATER_FRAGMENT_SHADER = `
   varying float vDepth;
   ${WATER_WAVE_GLSL}
   vec3 linear(vec3 c) { return pow(max(c,vec3(0.0)),vec3(2.2)); }
+  // 세부 잔물결 한 성분의 기울기. 진행 방향 d, 파수 k, 심해파 분산 ω = 0.4·√(g·k)로 짧은 파가 더 빨리 움직입니다.
+  // 기울기 진폭(=높이 진폭×k)을 성분마다 같게 두어 짧은 파가 과하게 튀지 않게 합니다.
+  vec2 rippleSlope(vec2 p,float t,float angle,float k,float offset) {
+    vec2 d=vec2(cos(angle),sin(angle));
+    return d*cos(k*dot(d,p)-0.4*sqrt(9.8*k)*t+offset);
+  }
+  // 바람 방향(약 20°) 주변 ±70°에 흩어진 서로 다른 파장(약 1.1~3.6 unit)의 평면파 7개.
+  // 방향이 반대인 쌍과 같은 중심을 갖는 파를 쓰지 않아 정지파·원형 무늬가 생기지 않습니다.
+  vec2 detailRipple(vec2 p,float t) {
+    vec2 s=rippleSlope(p,t,0.35,1.74,0.0);
+    s+=rippleSlope(p,t,-0.42,2.31,1.9);
+    s+=rippleSlope(p,t,1.12,2.87,4.2);
+    s+=rippleSlope(p,t,-0.95,3.66,2.7);
+    s+=rippleSlope(p,t,0.71,4.43,5.6);
+    s+=rippleSlope(p,t,-0.11,5.18,3.3);
+    s+=rippleSlope(p,t,1.48,5.71,0.8);
+    // 느리게 변하는 큰 무늬로 세기를 바꿔 잔물결이 균일하게 반복돼 보이지 않게 합니다.
+    float gust=0.55+0.45*sin(dot(p,vec2(0.043,0.067))+t*0.21)*sin(dot(p,vec2(-0.058,0.031))-t*0.17);
+    return s*gust/2.6;
+  }
   // 반사 하이라이트: 좁고 강한 중심 + 넓고 약한 번짐(잔물결에 흩어진 반짝임)
   float glint(vec3 L,vec3 N,vec3 V,float shininess) {
     if(dot(N,L)<=0.0) return 0.0;
@@ -203,8 +233,14 @@ const WATER_FRAGMENT_SHADER = `
     vec3 detail=texture2D(uNormalMap,uv1).xyz*2.0-1.0;
     vec3 detail2=texture2D(uNormalMap,uv2).xyz*2.0-1.0;
     // +X tangent, +Z bitangent, +Y surface normal. normal-map blue is up.
+    // 동적 법선 = 정점과 같은 큰 파형·물가 잔물결의 기울기 + fragment 전용 세부 잔물결.
+    // 세부 잔물결은 멀어질수록 줄여 화면 픽셀보다 짧은 파가 깜빡이지 않게 합니다.
     vec3 surface=waterSurface(vPosition.xz,uTime,vShore);
-    vec2 slope=surface.yz;
+    float viewDistance=length(uEye-vPosition);
+    float detailFade=1.0-smoothstep(uDetailFade.x,uDetailFade.y,viewDistance);
+    vec2 slope=surface.yz+detailRipple(vPosition.xz,uTime)*uDetailStrength*detailFade*mix(0.4,1.0,vShore.y);
+    float slopeLength=length(slope);
+    if(slopeLength>uMaxSlope) slope*=uMaxSlope/slopeLength;
     vec3 waveNormal=normalize(vec3(-slope.x,1.0,-slope.y));
     vec3 T=normalize(vec3(waveNormal.y,-waveNormal.x,0.0));
     vec3 B=normalize(cross(T,waveNormal));
@@ -355,7 +391,8 @@ function initWater(renderer,lakeData,surfaceData=null) {
   const attributes={};
   ['aPosition','aNormal','aTexCoord'].forEach(name=>attributes[name]=gl.getAttribLocation(program,name));
   const uniforms={};
-  ['uVP','uTime','uAmplitude','uShoreRippleStrength','uNormalStrength','uOpacity','uReflection',
+  ['uVP','uTime','uAmplitude','uWaveFrequency','uShoreRippleStrength','uNormalStrength',
+    'uDetailStrength','uDetailFade','uMaxSlope','uOpacity','uReflection',
     'uKeyColor','uKeySpecular','uKeyShininess','uSpotSpecular','uSpotShininess',
     'uLampSpecular','uLampShininess','uLampColor',
     'uShoreOpacity','uTextureScale','uDepthOpacityRange','uDeepOpacity',
@@ -392,6 +429,8 @@ function drawWater(renderer,map,camera,lighting,spotlight,time) {
     gl.uniformMatrix4fv(u.uVP,false,multiply(camera.projection,camera.view));
     const reflection=getWaterReflection(lighting);
     const floats={uTime:time*WATER_SETTINGS.speed,uAmplitude:WATER_SETTINGS.amplitude,
+      uWaveFrequency:WATER_SETTINGS.waveFrequency,uDetailStrength:WATER_SETTINGS.detailStrength,
+      uMaxSlope:WATER_SETTINGS.maxSlope,
       uShoreRippleStrength:WATER_SETTINGS.shoreRippleStrength,uShoreOpacity:WATER_SETTINGS.shoreOpacity,
       uNormalStrength:WATER_SETTINGS.normalStrength,uOpacity:WATER_SETTINGS.opacity,
       uReflection:reflection.environment,uKeySpecular:reflection.keySpecular,uKeyShininess:reflection.keyShininess,
@@ -404,6 +443,7 @@ function drawWater(renderer,map,camera,lighting,spotlight,time) {
     gl.uniform3fv(u.uKeyColor,reflection.keyColor);
     gl.uniform3fv(u.uLampColor,typeof getLampLights==='function'
       ? getLampLights(map.lamps||[],lighting).color : [1.0,0.76,0.46]);
+    gl.uniform2f(u.uDetailFade,WATER_SETTINGS.detailFadeStart,WATER_SETTINGS.detailFadeEnd);
     gl.uniform2f(u.uDepthOpacityRange,WATER_SETTINGS.depthOpacityStart,WATER_SETTINGS.depthOpacityEnd);
     const lamps=[...(map.lamps || [])].sort((a,b)=>
       Math.hypot(a[0]-camera.eye[0],a[1]-camera.eye[2])-
