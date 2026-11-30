@@ -158,6 +158,15 @@ const PHONG_FRAGMENT_SHADER = `
       return;
     }
 
+    if (uBeamMode && uUseTexture) {
+      // ---- 바닥 빛 웅덩이 데칼 (C, 다리 난간 등갓) ----
+      // 바닥 위에 살짝 띄운 판에 그리며, 빛 모양(가운데 진하고 가장자리 0)은 텍스처 알파가 정합니다.
+      // 가산 혼합(SRC_ALPHA, ONE)이라 화면에 더해지는 빛 = uEmissive × uOpacity × 알파.
+      // 점광원 수 제한(MAX_LAMP_LIGHTS) 없이 등갓 수백 개의 바닥 빛을 한 번에 그릴 수 있습니다.
+      gl_FragColor = vec4(uEmissive, uOpacity * texture2D(uTexture, vTexCoord).a);
+      return;
+    }
+
     if (uBeamMode) {
       float fade = spotDistanceFalloff(vTexCoord.y);
       gl_FragColor = vec4(uEmissive * fade,
