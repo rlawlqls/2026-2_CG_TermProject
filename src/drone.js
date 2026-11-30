@@ -265,7 +265,7 @@ function drawDrone(renderer, drone) {
   const lamp = getDroneLampMatrix(drone);
   renderer.drawMesh(cylinder, multiply(lamp, scaling(0.17, 0.22, 0.17)), dark);
   renderer.drawMesh(sphere, multiplyAll(lamp, translation(0, -0.23, 0), scaling(0.13, 0.07, 0.13)),
-    { baseColor: [1, 0.94, 0.72], emissive: [0.3, 0.27, 0.16] });
+    { baseColor: [1, 0.78, 0.52], emissive: [0.34, 0.22, 0.1] });
 }
 
 window.initDrone = initDrone;

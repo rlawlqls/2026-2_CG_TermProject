@@ -77,11 +77,18 @@ const PHONG_FRAGMENT_SHADER = `
   vec3 toLinear(vec3 c) { return pow(c, vec3(2.2)); }
   vec3 toSRGB(vec3 c) { return pow(c, vec3(1.0 / 2.2)); }
 
+  // 정규화된 거리 전체에 걸쳐 밝기를 줄이고 끝부분은 부드럽게 소멸시킵니다.
+  float spotDistanceFalloff(float fraction) {
+    float d = clamp(fraction, 0.0, 1.0);
+    float quadratic = 1.0 / (1.0 + 10.0 * d * d);
+    return quadratic * (1.0 - smoothstep(0.8, 1.0, d));
+  }
+
   void main() {
     if (uBeamMode) {
-      float fade = clamp(1.0 - vTexCoord.y, 0.0, 1.0);
+      float fade = spotDistanceFalloff(vTexCoord.y);
       gl_FragColor = vec4(uEmissive * fade,
-                          uOpacity * fade * fade);
+                          uOpacity * fade);
       return;
     }
 
@@ -119,7 +126,7 @@ const PHONG_FRAGMENT_SHADER = `
         vec3 coneDirection = lightToSurface / distanceToLight;
         float cone = smoothstep(uSpotCosOuter, uSpotCosInner,
                                 dot(normalize(uSpotDirection), coneDirection));
-        float rangeFade = 1.0 - smoothstep(uSpotRange * 0.7, uSpotRange, distanceToLight);
+        float distanceFade = 2.0 * spotDistanceFalloff(distanceToLight / uSpotRange);
         vec3 spotL = -coneDirection;
         float spotDiffuse = uMatDiffuse * max(dot(N, spotL), 0.0);
         float spotSpecular = 0.0;
@@ -127,7 +134,7 @@ const PHONG_FRAGMENT_SHADER = `
           vec3 spotR = reflect(-spotL, N);
           spotSpecular = uMatSpecular * pow(max(dot(spotR, V), 0.0), uShininess);
         }
-        color += toLinear(uSpotColor) * cone * rangeFade *
+        color += toLinear(uSpotColor) * cone * distanceFade *
                  (albedo * spotDiffuse + spotSpecular);
       }
     }

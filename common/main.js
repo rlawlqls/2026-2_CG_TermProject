@@ -86,11 +86,13 @@
     });
 
     let lastMs = performance.now();
+    let waterTime = 0;
     let fps = 0;
 
     function frame(nowMs) {
       const dt = Math.min((nowMs - lastMs) / 1000, 0.1); // 탭 전환 후 큰 dt 방지
       lastMs = nowMs;
+      waterTime += dt;
       fps = fps * 0.9 + (dt > 0 ? 1 / dt : 0) * 0.1;
 
       // N 키 처리: isNight 가 바뀌었으면 정오/자정으로 즉시 이동 (자동 흐름은 멈춤)
@@ -125,6 +127,8 @@
       drawIsland(renderer, island, map);   // 떠 있는 섬 몸체 (C)
       // 1인칭 시점에서는 카메라가 드론 코 앞에 있어 몸체·로터가 화면을 가리므로 드론을 그리지 않음 (C)
       if (state.cameraMode !== 'firstPerson') drawDrone(renderer, drone);
+      drawShoreline(renderer, map, camera, lighting);
+      drawWater(renderer, map, camera, lighting, spotlight, waterTime);
       drawSpotlightBeam(renderer, drone, spotlight);
       if (state.snowEnabled) drawSnow(renderer, snow, camera.view, camera.projection, lighting);
 

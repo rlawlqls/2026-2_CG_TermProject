@@ -8,6 +8,7 @@
 
 const DRONE_BEAM_OPACITY = 0.12;
 const DRONE_BEAM_SEGMENTS = 24;
+const DRONE_SPOTLIGHT_RANGE = 45;
 
 function getSpotlight(drone, enabled) {
   const lamp = getDroneLampMatrix(drone);
@@ -18,8 +19,8 @@ function getSpotlight(drone, enabled) {
     direction: normalize(transformDirection(lamp, [0, -1, 0])),
     innerAngle: 20 * Math.PI / 180,
     outerAngle: 30 * Math.PI / 180,
-    range: 35,
-    color: [1.0, 0.95, 0.8],
+    range: DRONE_SPOTLIGHT_RANGE,
+    color: [1.0, 0.72, 0.4],
   };
 }
 

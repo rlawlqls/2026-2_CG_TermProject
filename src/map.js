@@ -522,7 +522,10 @@ function initMap(renderer) {
         throw new Error('덕진호수 polygon을 지도 데이터에서 찾지 못했습니다.');
       }
       map.bounds = { ...data.metadata.bounds };
-      map.meshes.lake = renderer.createMesh(createLakeMeshData(lake.coordinates[0]));
+      const lakeData = createLakeMeshData(lake.coordinates[0]);
+      map.meshes.lake = renderer.createMesh(lakeData);
+      map.water = initWater(renderer, lakeData);
+      map.shoreline = initShoreline(renderer, lake.coordinates[0], data);
       map.meshes.paths = renderer.createMesh(createPathMeshData(data.paths));
       map.meshes.buildings = data.buildings
         .filter((feature) => feature.geometryType === 'Polygon')
@@ -572,16 +575,18 @@ function drawMap(renderer, map) {
   if (map.meshes.lake) {
     renderer.drawMesh(
       map.meshes.lake,
-      translation(0, 0.02, 0),
+      translation(0, -0.035, 0),
       {
-        baseColor: [0.12, 0.42, 0.62],
+        baseColor: WATER_SETTINGS.bottomColor,
         ambient: 0.75,
         diffuse: 0.8,
-        specular: 0.95,
-        shininess: 72,
+        specular: 0.05,
+        shininess: 12,
       }
     );
   }
+
+  drawShoreDecorations(renderer, map);
 
   if (map.meshes.paths) {
     renderer.drawMesh(

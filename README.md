@@ -87,3 +87,57 @@ assets/
 - Material: `{ baseColor, texture, ambient, diffuse, specular, shininess, emissive }`
 - 텍스처 Y축 반전은 `renderer.js` 로더에서만 적용. REPEAT 텍스처는 2의 거듭제곱 크기
 - 각 파일의 `TODO(A/B/C)` 주석이 담당자 작업 위치입니다.
+
+## 잔잔한 수면
+
+`src/water.js`는 기존 덕진호수 polygon 내부만 세분화합니다. 호수 바닥 위에
+Alpha Blending으로 수면을 그리며, 물가에서는 정점 변위를 0으로 줄입니다.
+수면 전용 vertex shader가 사인파와 편미분 법선을 계산하고, fragment shader가
+물결 이미지·RGB normal map·Phong 반짝임·Fresnel 큐브맵 반사를 합성합니다.
+256×256 반복 텍스처 두 장은 여러 방향·주파수의 약한 사인파로 한 번 생성합니다.
+UV는 고정하고 서로 다른 방향·크기로 겹쳐 반복 무늬를 줄입니다.
+정점 높이와 법선은 공통 `waterWave()` 및 동일한 `uTime`으로 움직입니다. 64×64 큐브맵 여섯 면은
+현재 하늘색·태양/달 방향·수목 실루엣을 근사하며, 시각에 따른 변화가 있을 때 갱신합니다.
+건물이나 다리의 실시간 반사는 계산하지 않습니다.
+
+조절은 `WATER_SETTINGS`에서 합니다. 변경 후 페이지를 새로고침하세요.
+
+| 설정 | 기본값 | 의미 |
+|---|---:|---|
+| `amplitude` | 0.012 | 네 방향 파형의 진폭 계수. 0.01~0.03 권장 |
+| `speed` | 1.625 | 높이·법선 공통 파형 속도. 기존 0.65의 2.5배. UV는 이동하지 않음 |
+| `opacity` | 0.44 | 수직 시선의 불투명도. 비스듬히 보면 Fresnel로 불투명도 증가 |
+| `reflection` | 0.65 | 시선 각도별 환경 반사 강도 |
+| `specular` / `shininess` | 1.6 / 110 | 넓은 반짝임과 작은 하이라이트의 강도 / 집중도 |
+| `normalStrength` | 0.3 | 고정 노멀맵의 미세 굴곡 강도 |
+| `textureScale` | 0.09 | world unit당 텍스처 반복 수 |
+| `subdivisions` | 3 | 세분화 횟수. 실제 호수에서 4,905 정점·8,704 삼각형 |
+| `shallowColor` / `deepColor` | 청록 / 청색 RGB | 수면 색상 범위 |
+| `bottomColor` | [0.25, 0.48, 0.55] | 비쳐 보이는 호수 바닥 색상 |
+| `lampStrength` / `maxLamps` | 2.4 / 8 | 야간 가로등 반사 강도 / 최대 점광원 수(상한 8) |
+
+가로등은 현재 카메라에서 가까운 최대 8개를 점광원으로 근사합니다.
+밤에는 주위 빛과 하늘 반사가 어두워지고, 이 점광원 및 드론 탐조등의 Phong 반짝임이 드러납니다.
+
+수면은 불투명 맵·드론 다음, 탐조등 빛 기둥·눈 이전에 그립니다.
+Depth Test는 유지하고 수면의 Depth Write는 끄며, draw 이후 program·텍스처·블렌딩 상태를 복원합니다.
+
+## 수변 경계
+
+`src/shoreline.js`는 기존 호수 외곽선을 기준으로 육지 쪽에 좁은 흙·자갈 띠를,
+물 안쪽에 밝은 얕은 바닥층을 만듭니다. 잔디와 깊은 바닥 쪽으로 `smoothstep` 투명도 감쇠를 적용합니다.
+물 경계 자체는 이동하지 않습니다. 돌·갈대는 고정 난수로 일부 구간에 배치하며,
+호수 내부·산책로·다리 중심선·건물 근처를 피합니다. 소품은 세 재질로 병합해 3회에 그립니다.
+
+- `SHORELINE_SETTINGS.width`: 육지 쪽 띠 너비(기본 1.6 world unit, 구간별 소폭 변화)
+- `wetColor`, `dryColor`, `opacity`: 젖은 흙·자갈 색상과 띠 불투명도
+- `shallowBedColor`, `shallowBedOpacity`: 얕은 바닥층의 색상과 불투명도
+- `decorationDensity`, `maxDecorations`: 돌·갈대 배치 밀도와 개수 상한
+- `WATER_SETTINGS.shoreWidth`: 얕은 수변 구간 너비(기본 5 world unit)
+- `shoreColor`, `shoreOpacity`: 가장자리 물 색상과 불투명도(기본 0.13)
+- `shoreRippleStrength`: 물가 잔물결 강도(기본 0.004). 물거품은 생성하지 않음
+
+수면 색·불투명도는 외곽선과의 거리로 보간합니다. 잔물결 높이와 법선은 같은
+`waterSurface()` 함수를 쓰며 UV는 고정합니다. 수변 띠는 불투명 시설물 뒤, 수면 앞에
+Depth Test를 유지한 채 Depth Write를 끄고 그립니다. 따라서 산책로와 시설물을 덮지 않습니다.
+설정 변경 후 페이지를 새로고침하세요.

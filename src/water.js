@@ -1,0 +1,366 @@
+'use strict';
+
+// 수면만의 설정. 높이는 기존 호수 y=0.02를 기준으로 합니다.
+const WATER_SETTINGS = Object.freeze({
+  amplitude: 0.012, speed: 1.625, opacity: 0.44, // speed: 기존 0.65의 2.5배
+  reflection: 0.65, specular: 1.6, shininess: 110,
+  normalStrength: 0.3, textureScale: 0.09,
+  shallowColor: [0.17, 0.61, 0.64], deepColor: [0.07, 0.38, 0.55],
+  bottomColor: [0.25, 0.48, 0.55],
+  shoreColor: [0.31, 0.65, 0.64], shoreOpacity: 0.13,
+  shoreRippleStrength: 0.004,
+  lampStrength: 2.4, maxLamps: 8,
+  subdivisions: 3, shoreWidth: 5,
+});
+
+// 동일한 삼각형의 중점을 공유하여 균열 없이 세분화합니다.
+// 외곽의 XZ 좌표는 새로 추정하지 않고 원래 삼각형 내부에서만 보간합니다.
+function createWaterMeshData(lake) {
+  const points = [];
+  for (let i = 0; i < lake.positions.length; i += 3) {
+    points.push([lake.positions[i], lake.positions[i + 2]]);
+  }
+  const ring = points.map((p) => [...p]);
+  let triangles = Array.from(lake.indices);
+  for (let level = 0; level < WATER_SETTINGS.subdivisions; level++) {
+    const cache = new Map();
+    const middle = (a, b) => {
+      const key = `${Math.min(a,b)}:${Math.max(a,b)}`;
+      if (cache.has(key)) return cache.get(key);
+      const index = points.length;
+      points.push([(points[a][0]+points[b][0])/2, (points[a][1]+points[b][1])/2]);
+      cache.set(key, index);
+      return index;
+    };
+    const next = [];
+    for (let i = 0; i < triangles.length; i += 3) {
+      const [a,b,c] = triangles.slice(i,i+3);
+      const ab=middle(a,b), bc=middle(b,c), ca=middle(c,a);
+      next.push(a,ab,ca, ab,b,bc, ca,bc,c, ab,bc,ca);
+    }
+    triangles = next;
+  }
+  if (points.length > 65536) throw new Error('수면 세분화가 Uint16 정점 한계를 넘었습니다.');
+  const positions=[], normals=[], uvs=[];
+  points.forEach(([x,z]) => {
+    let distance=Infinity, offset=[0,0];
+    for (let i=0; i<ring.length; i++) {
+      const a=ring[i], b=ring[(i+1)%ring.length];
+      const dx=b[0]-a[0], dz=b[1]-a[1];
+      const t=clampWater(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz || 1));
+      const ox=x-a[0]-t*dx, oz=z-a[1]-t*dz, d=Math.hypot(ox,oz);
+      if(d<distance) { distance=d; offset=[ox,oz]; }
+    }
+    const t=clampWater(distance/WATER_SETTINGS.shoreWidth);
+    const weight=t*t*(3-2*t);
+    const derivative=6*t*(1-t)/WATER_SETTINGS.shoreWidth;
+    // aNormal은 물가 감쇠와 그 편미분을 전달합니다. 법선은 vertex shader에서 계산합니다.
+    normals.push(derivative*offset[0]/(distance||1), weight,
+      derivative*offset[1]/(distance||1));
+    positions.push(x,0.02,z);
+    uvs.push(x*WATER_SETTINGS.textureScale,z*WATER_SETTINGS.textureScale);
+  });
+  return { positions:new Float32Array(positions), normals:new Float32Array(normals),
+    uvs:new Float32Array(uvs), indices:new Uint16Array(triangles) };
+}
+
+function clampWater(v) { return Math.max(0,Math.min(1,v)); }
+
+// 두 shader가 같은 방향·주파수·시간과 편미분을 사용합니다. 반환값: 높이, dH/dX, dH/dZ.
+const WATER_WAVE_GLSL = `
+  vec3 waterWave(vec2 position, float time) {
+    vec4 phase=vec4(dot(position,vec2(0.19,0.11)),dot(position,vec2(-0.13,0.27)),
+      dot(position,vec2(0.37,-0.21)),dot(position,vec2(-0.29,-0.34)))
+      +time*vec4(0.83,-1.17,0.61,-1.43)+vec4(0.0,1.8,4.1,0.7);
+    vec4 weights=vec4(0.5,0.3,0.17,0.1);
+    return vec3(dot(sin(phase),weights),
+      dot(cos(phase)*weights,vec4(0.19,-0.13,0.37,-0.29)),
+      dot(cos(phase)*weights,vec4(0.11,0.27,-0.21,-0.34)));
+  }
+  vec3 waterSurface(vec2 position, float time, vec3 shore) {
+    vec3 wave=waterWave(position,time);
+    vec3 ripple=waterWave(position*2.7+vec2(7.1,-3.8),time*1.2);
+    float edge=4.0*shore.y*(1.0-shore.y);
+    float h=uAmplitude*shore.y*wave.x+uShoreRippleStrength*edge*ripple.x;
+    vec2 slope=uAmplitude*(wave.yz*shore.y+wave.x*shore.xz)
+      +uShoreRippleStrength*(2.7*ripple.yz*edge+4.0*(1.0-2.0*shore.y)*ripple.x*shore.xz);
+    return vec3(h,slope);
+  }
+`;
+
+const WATER_VERTEX_SHADER = `
+  attribute vec3 aPosition;
+  attribute vec3 aNormal;
+  attribute vec2 aTexCoord;
+  uniform mat4 uVP;
+  uniform mediump float uTime;
+  uniform mediump float uAmplitude;
+  uniform mediump float uShoreRippleStrength;
+  varying vec3 vPosition;
+  varying vec3 vShore;
+  varying vec2 vUV;
+  ${WATER_WAVE_GLSL}
+  void main() {
+    vec3 surface=waterSurface(aPosition.xz,uTime,aNormal);
+    vPosition=aPosition+vec3(0.0,surface.x,0.0);
+    vShore=aNormal;
+    vUV=aTexCoord;
+    gl_Position=uVP*vec4(vPosition,1.0);
+  }
+`;
+
+const WATER_FRAGMENT_SHADER = `
+  #ifdef GL_FRAGMENT_PRECISION_HIGH
+  precision highp float;
+  #else
+  precision mediump float;
+  #endif
+  uniform sampler2D uRipple;
+  uniform sampler2D uNormalMap;
+  uniform samplerCube uEnvironment;
+  uniform mediump float uTime;
+  uniform mediump float uAmplitude;
+  uniform mediump float uShoreRippleStrength;
+  uniform float uNormalStrength;
+  uniform float uOpacity;
+  uniform float uReflection;
+  uniform float uSpecular;
+  uniform float uShininess;
+  uniform vec3 uShallowColor;
+  uniform vec3 uDeepColor;
+  uniform vec3 uShoreColor;
+  uniform float uShoreOpacity;
+  uniform vec3 uLampPositions[8];
+  uniform int uLampCount;
+  uniform float uLampStrength;
+  uniform vec3 uEye;
+  uniform vec3 uLightDirection;
+  uniform vec3 uLightColor;
+  uniform vec3 uAmbient;
+  uniform float uDiffuse;
+  uniform float uLightSpecular;
+  uniform bool uSpotEnabled;
+  uniform vec3 uSpotPosition;
+  uniform vec3 uSpotDirection;
+  uniform vec3 uSpotColor;
+  uniform float uSpotRange;
+  uniform vec2 uSpotAngles;
+  varying vec3 vPosition;
+  varying vec3 vShore;
+  varying vec2 vUV;
+  ${WATER_WAVE_GLSL}
+  vec3 linear(vec3 c) { return pow(max(c,vec3(0.0)),vec3(2.2)); }
+  float glint(vec3 L,vec3 N,vec3 V) {
+    float rv=max(dot(reflect(-L,N),V),0.0);
+    return (0.3*pow(rv,uShininess*0.3)+pow(rv,uShininess))*uSpecular;
+  }
+  vec3 phong(vec3 L,vec3 N,vec3 V,vec3 albedo) {
+    float nl=max(dot(N,L),0.0);
+    float highlight=nl>0.0 ? glint(L,N,V) : 0.0;
+    return albedo*nl*0.65+vec3(highlight);
+  }
+  void main() {
+    // UV는 시간에 따라 움직이지 않습니다. 움직임은 공유 파형의 높이·법선에서만 발생합니다.
+    vec2 warp=texture2D(uRipple,vUV*0.23).rg-vec2(0.5);
+    vec2 uv1=vUV+warp*0.25;
+    mat2 rotation=mat2(0.8,0.6,-0.6,0.8);
+    vec2 uv2=rotation*vUV*1.73-warp*0.2;
+    vec3 detail=texture2D(uNormalMap,uv1).xyz*2.0-1.0;
+    vec3 detail2=texture2D(uNormalMap,uv2).xyz*2.0-1.0;
+    // +X tangent, +Z bitangent, +Y surface normal. normal-map blue is up.
+    vec3 surface=waterSurface(vPosition.xz,uTime,vShore);
+    vec2 slope=surface.yz;
+    vec3 waveNormal=normalize(vec3(-slope.x,1.0,-slope.y));
+    vec3 T=normalize(vec3(waveNormal.y,-waveNormal.x,0.0));
+    vec3 B=normalize(cross(T,waveNormal));
+    vec2 bump=(detail.xy+mat2(0.8,-0.6,0.6,0.8)*detail2.xy)*0.5*uNormalStrength;
+    vec3 N=normalize(waveNormal+T*bump.x+B*bump.y);
+    vec3 V=normalize(uEye-vPosition);
+    float ripple=texture2D(uRipple,uv1*0.37).r;
+    float depth=smoothstep(0.0,1.0,vShore.y);
+    vec3 deepWater=mix(uDeepColor,uShallowColor,0.5+ripple*0.08);
+    vec3 albedo=linear(mix(uShoreColor,deepWater,depth));
+    vec3 L=normalize(uLightDirection);
+    vec3 color=albedo*uAmbient;
+    float nl=max(dot(N,L),0.0);
+    float spec=nl>0.0 ? glint(L,N,V) : 0.0;
+    color+=linear(uLightColor)*albedo*nl*uDiffuse*0.85;
+    // Fresnel: 위에서 보면 바닥, 비스듬히 보면 밝은 하늘 반사를 더 많이 봅니다.
+    float fresnel=0.02+0.98*pow(1.0-clamp(dot(N,V),0.0,1.0),5.0);
+    vec3 environment=linear(textureCube(uEnvironment,reflect(-V,N)).rgb);
+    color=mix(color,environment,uReflection*(0.12+0.88*fresnel)*mix(0.45,1.0,depth));
+    color+=linear(uLightColor)*spec*uLightSpecular;
+    if(uSpotEnabled) {
+      vec3 delta=vPosition-uSpotPosition;
+      float d=length(delta);
+      if(d>0.001 && d<uSpotRange) {
+        vec3 ray=delta/d;
+        float cone=smoothstep(uSpotAngles.y,uSpotAngles.x,dot(ray,normalize(uSpotDirection)));
+        float f=d/uSpotRange;
+        float fade=2.0/(1.0+10.0*f*f)*(1.0-smoothstep(0.8,1.0,f));
+        color+=linear(uSpotColor)*phong(-ray,N,V,albedo)*cone*fade;
+      }
+    }
+    for(int i=0;i<8;i++) {
+      if(i<uLampCount) {
+        vec3 delta=uLampPositions[i]-vPosition;
+        float d=length(delta);
+        color+=linear(vec3(1.0,0.82,0.48))*phong(delta/max(d,0.001),N,V,albedo)
+          *uLampStrength/(1.0+0.09*d*d);
+      }
+    }
+    gl_FragColor=vec4(pow(max(color,vec3(0.0)),vec3(1.0/2.2)),
+      clamp(mix(mix(uShoreOpacity,uOpacity,depth),0.94,fresnel*mix(0.25,1.0,depth)),0.0,1.0));
+  }
+`;
+
+// 고정 UV로 사용하는 약한 미세 굴곡. 여러 방향·주파수의 사인파로 RGB normal map 생성.
+// 이미지/외부 모델 다운로드 없이 WebGL image texturing을 사용합니다.
+function createWaterTextures(gl) {
+  const size=256, ripple=new Uint8Array(size*size*4), normal=new Uint8Array(size*size*4);
+  const waves=[[2,3,0.36,0.3],[4,-2,0.32,2.1],[-3,5,0.3,4.3],
+    [7,1,0.27,1.7],[1,-8,0.24,3.8],[-6,-5,0.22,5.2],[9,-7,0.2,0.9],
+    [-11,4,0.13,2.9],[5,9,0.1,4.8],[3,-12,0.07,1.1]];
+  const height=(u,v)=>waves.reduce((sum,[kx,kz,a,phase])=>
+    sum+a*Math.sin(kx*u+kz*v+phase),0)/2.21;
+  for(let y=0;y<size;y++) for(let x=0;x<size;x++) {
+    const u=x/size*2*Math.PI, v=y/size*2*Math.PI, i=(y*size+x)*4;
+    const h=height(u,v), eps=2*Math.PI/size;
+    const dx=(height(u+eps,v)-height(u-eps,v))/(2*eps)*0.24;
+    const dz=(height(u,v+eps)-height(u,v-eps))/(2*eps)*0.24;
+    const n=normalize([-dx,-dz,1]);
+    for(let c=0;c<3;c++) {
+      ripple[i+c]=Math.round(128+10*(c===1 ? height(u+1.3,v+2.7) : h));
+      normal[i+c]=Math.round((n[c]*0.5+0.5)*255);
+    }
+    ripple[i+3]=normal[i+3]=255;
+  }
+  return [ripple,normal].map((pixels)=>{
+    const texture=gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D,texture);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,size,size,0,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
+    return texture;
+  });
+}
+
+// 저해상도 큐브맵: 실제 장면의 하늘 팔레트와 태양/달 방향, 수목 실루엣을 근사합니다.
+// 주변 객체의 실시간 반사는 생략하고 색/방향이 충분히 변했을 때만 갱신합니다.
+function updateWaterEnvironment(gl,water,lighting) {
+  const sky=lighting.sky;
+  const key=[...sky.zenith,...sky.horizon,...sky.sunDirection,...sky.glow,sky.starAlpha]
+    .map(v=>Math.round(v*50)).join(',');
+  if(key===water.environmentKey) return;
+  water.environmentKey=key;
+  gl.bindTexture(gl.TEXTURE_CUBE_MAP,water.environment);
+  const size=64;
+  for(let face=0;face<6;face++) {
+    const pixels=new Uint8Array(size*size*4);
+    for(let y=0;y<size;y++) for(let x=0;x<size;x++) {
+      const s=2*(x+0.5)/size-1,t=2*(y+0.5)/size-1;
+      const d=normalize([[1,-t,-s],[-1,-t,s],[s,1,t],[s,-1,-t],[s,-t,1],[-s,-t,-1]][face]);
+      const up=clampWater(d[1]), horizon=Math.pow(1-up,3);
+      const azimuth=Math.atan2(d[2],d[0]);
+      const treeLine=0.025+0.018*Math.sin(azimuth*17)+0.012*Math.sin(azimuth*31);
+      const sun=Math.pow(Math.max(0,dot(d,sky.sunDirection)),128)*sky.glowStrength;
+      const moon=Math.pow(Math.max(0,-dot(d,sky.sunDirection)),180)*sky.starAlpha;
+      for(let c=0;c<3;c++) {
+        let color=sky.zenith[c]*(1-horizon)+sky.horizon[c]*horizon;
+        color+=sky.glow[c]*sun+0.65*moon;
+        const edge=clampWater((d[1]-treeLine+0.035)/0.07);
+        const skyWeight=edge*edge*(3-2*edge);
+        const trees=[0.06,0.12,0.08][c]*(0.1+lighting.diffuse*0.6);
+        color=trees*(1-skyWeight)+color*skyWeight;
+        pixels[(y*size+x)*4+c]=Math.round(clampWater(color)*255);
+      }
+      pixels[(y*size+x)*4+3]=255;
+    }
+    gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X+face,0,gl.RGBA,size,size,0,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+  }
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+}
+
+function initWater(renderer,lakeData) {
+  const gl=renderer.gl, program=renderer.createProgram(WATER_VERTEX_SHADER,WATER_FRAGMENT_SHADER);
+  const attributes={};
+  ['aPosition','aNormal','aTexCoord'].forEach(name=>attributes[name]=gl.getAttribLocation(program,name));
+  const uniforms={};
+  ['uVP','uTime','uAmplitude','uShoreRippleStrength','uNormalStrength','uOpacity','uReflection','uSpecular',
+    'uShoreColor','uShoreOpacity',
+    'uShininess','uShallowColor','uDeepColor','uLampPositions[0]','uLampCount','uLampStrength',
+    'uEye','uLightDirection','uLightColor','uAmbient','uDiffuse','uLightSpecular',
+    'uSpotEnabled','uSpotPosition','uSpotDirection','uSpotColor','uSpotRange','uSpotAngles',
+    'uRipple','uNormalMap','uEnvironment'].forEach(name=>uniforms[name]=gl.getUniformLocation(program,name));
+  return {program,attributes,uniforms,mesh:renderer.createMesh(createWaterMeshData(lakeData)),
+    textures:createWaterTextures(gl),environment:gl.createTexture(),environmentKey:null};
+}
+
+function drawWater(renderer,map,camera,lighting,spotlight,time) {
+  if(!map.water) return;
+  const water=map.water, gl=renderer.gl, u=water.uniforms;
+  const previous={program:gl.getParameter(gl.CURRENT_PROGRAM),active:gl.getParameter(gl.ACTIVE_TEXTURE),
+    blend:gl.isEnabled(gl.BLEND),depth:gl.getParameter(gl.DEPTH_WRITEMASK),
+    src:gl.getParameter(gl.BLEND_SRC_RGB),dst:gl.getParameter(gl.BLEND_DST_RGB),
+    srcA:gl.getParameter(gl.BLEND_SRC_ALPHA),dstA:gl.getParameter(gl.BLEND_DST_ALPHA)};
+  // 텍스처 unit과 program을 복원해 뒤에 그리는 탐조등/눈에 영향을 주지 않습니다.
+  const saved=[];
+  try {
+    for(let i=0;i<3;i++) {
+      gl.activeTexture(gl.TEXTURE0+i);
+      saved.push([gl.getParameter(gl.TEXTURE_BINDING_2D),gl.getParameter(gl.TEXTURE_BINDING_CUBE_MAP)]);
+    }
+    updateWaterEnvironment(gl,water,lighting);
+    gl.useProgram(water.program);
+    const bind=(name,buffer,size)=>{
+      const at=water.attributes[name]; gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+      gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at,size,gl.FLOAT,false,0,0);
+    };
+    bind('aPosition',water.mesh.position,3); bind('aNormal',water.mesh.normal,3); bind('aTexCoord',water.mesh.uv,2);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,water.mesh.index);
+    gl.uniformMatrix4fv(u.uVP,false,multiply(camera.projection,camera.view));
+    const floats={uTime:time*WATER_SETTINGS.speed,uAmplitude:WATER_SETTINGS.amplitude,
+      uShoreRippleStrength:WATER_SETTINGS.shoreRippleStrength,uShoreOpacity:WATER_SETTINGS.shoreOpacity,
+      uNormalStrength:WATER_SETTINGS.normalStrength,uOpacity:WATER_SETTINGS.opacity,
+      uReflection:WATER_SETTINGS.reflection,uSpecular:WATER_SETTINGS.specular,
+      uShininess:WATER_SETTINGS.shininess,uDiffuse:lighting.diffuse,uLightSpecular:lighting.specular};
+    Object.entries(floats).forEach(([name,value])=>gl.uniform1f(u[name],value));
+    gl.uniform3fv(u.uShallowColor,WATER_SETTINGS.shallowColor);
+    gl.uniform3fv(u.uDeepColor,WATER_SETTINGS.deepColor);
+    gl.uniform3fv(u.uShoreColor,WATER_SETTINGS.shoreColor);
+    const lamps=[...(map.lamps || [])].sort((a,b)=>
+      Math.hypot(a[0]-camera.eye[0],a[1]-camera.eye[2])-
+      Math.hypot(b[0]-camera.eye[0],b[1]-camera.eye[2])).slice(0,Math.min(8,WATER_SETTINGS.maxLamps));
+    gl.uniform1i(u.uLampCount,lamps.length);
+    gl.uniform1f(u.uLampStrength,WATER_SETTINGS.lampStrength*lighting.lampEmissive);
+    if(lamps.length) gl.uniform3fv(u['uLampPositions[0]'],new Float32Array(lamps.flatMap(([x,z])=>[x,4.28,z])));
+    gl.uniform3fv(u.uEye,camera.eye); gl.uniform3fv(u.uLightDirection,lighting.direction);
+    gl.uniform3fv(u.uLightColor,lighting.color);
+    gl.uniform3fv(u.uAmbient,lighting.skyAmbient.map(v=>Math.pow(v,2.2)*lighting.ambient));
+    gl.uniform1i(u.uSpotEnabled,spotlight.enabled?1:0);
+    if(spotlight.enabled) {
+      gl.uniform3fv(u.uSpotPosition,spotlight.position); gl.uniform3fv(u.uSpotDirection,spotlight.direction);
+      gl.uniform3fv(u.uSpotColor,spotlight.color); gl.uniform1f(u.uSpotRange,spotlight.range);
+      gl.uniform2f(u.uSpotAngles,Math.cos(spotlight.innerAngle),Math.cos(spotlight.outerAngle));
+    }
+    water.textures.forEach((texture,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,texture);});
+    gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_CUBE_MAP,water.environment);
+    gl.uniform1i(u.uRipple,0);gl.uniform1i(u.uNormalMap,1);gl.uniform1i(u.uEnvironment,2);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+    gl.drawElements(gl.TRIANGLES,water.mesh.indexCount,gl.UNSIGNED_SHORT,0);
+  } finally {
+    gl.depthMask(previous.depth);gl.blendFuncSeparate(previous.src,previous.dst,previous.srcA,previous.dstA);
+    if(!previous.blend) gl.disable(gl.BLEND);
+    saved.forEach(([texture,cube],i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,texture);gl.bindTexture(gl.TEXTURE_CUBE_MAP,cube);});
+    gl.activeTexture(previous.active);gl.useProgram(previous.program);
+  }
+}
+
+window.initWater=initWater;
+window.drawWater=drawWater;

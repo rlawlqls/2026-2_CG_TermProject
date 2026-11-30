@@ -1,0 +1,112 @@
+<!doctype html>
+<meta charset="utf-8">
+<canvas id="glCanvas" width="1000" height="600"></canvas>
+<div id="status">initializing</div>
+<button id="timePlay">▶</button>
+<input id="timeSlider" type="range" min="0" max="24" value="12">
+<output id="timeValue"></output>
+<pre id="result">waiting</pre>
+<script>
+let pendingFrame;
+window.requestAnimationFrame = (callback) => { pendingFrame = callback; };
+</script>
+<script src="lib/gl-matrix-min.js"></script>
+<script src="common/matrix.js"></script>
+<script src="common/geometry.js"></script>
+<script src="common/shaders.js"></script>
+<script src="common/renderer.js"></script>
+<script src="common/input.js"></script>
+<script src="src/map.js"></script>
+<script src="src/snow.js"></script>
+<script src="src/drone.js"></script>
+<script src="src/bridge.js"></script>
+<script src="src/spotlight.js"></script>
+<script src="src/camera.js"></script>
+<script src="src/lighting.js"></script>
+<script>
+let beamModel = null;
+const originalCreateRenderer = window.createRenderer;
+window.createRenderer = (gl) => {
+  const renderer = originalCreateRenderer(gl);
+  window.testRenderer = renderer;
+  const draw = renderer.drawMesh;
+  renderer.drawMesh = (...args) => {
+    if (args[2] && args[2].beam) beamModel = args[1];
+    return draw(...args);
+  };
+  return renderer;
+};
+const originalGetCamera = window.getCamera;
+window.getCamera = (...args) => (window.currentCamera = originalGetCamera(...args));
+const originalGetSpotlight = window.getSpotlight;
+window.getSpotlight = (...args) => (window.currentSpotlight = originalGetSpotlight(...args));
+</script>
+<script src="common/main.js"></script>
+<script>
+const key = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
+const advance = (time) => { const callback = pendingFrame; pendingFrame = null; callback(time); };
+const gl = document.getElementById('glCanvas').getContext('webgl');
+const canvas = document.getElementById('glCanvas');
+function sampleWorld(x, z) {
+  const m = multiply(currentCamera.projection, currentCamera.view);
+  const p = [x, 0, z];
+  const clipX = m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12];
+  const clipY = m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13];
+  const clipW = m[3]*p[0]+m[7]*p[1]+m[11]*p[2]+m[15];
+  const sx = Math.round((clipX/clipW*0.5+0.5)*canvas.width);
+  const sy = Math.round((clipY/clipW*0.5+0.5)*canvas.height);
+  const pixel = new Uint8Array(4);
+  gl.readPixels(sx, sy, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+  return [pixel[0], pixel[1], pixel[2]];
+}
+let time = performance.now();
+advance(time += 16);
+key('keydown', 'KeyN');
+advance(time += 100);
+const spot = currentSpotlight;
+const groundDistance = spot.position[1] / -spot.direction[1];
+const centerZ = spot.position[2] + spot.direction[2] * groundDistance;
+const off = [0, 2, 5].map((x) => sampleWorld(x, centerZ));
+key('keydown', 'KeyL');
+advance(time += 100);
+const on = [0, 2, 5].map((x) => sampleWorld(x, centerZ));
+const delta = on.map((rgb, i) => rgb[0] - off[i][0]);
+const start = beamModel ? transformPoint(beamModel, [0, 0, 0]) : null;
+const end = beamModel ? transformPoint(beamModel, [0, -1, 0]) : null;
+const beamLength = start ? Math.hypot(...end.map((v,i) => v-start[i])) : 0;
+const status = document.getElementById('status').textContent;
+// 불투명 객체 뒤의 빛 기둥이 그 객체를 뚫고 보이지 않는지 확인합니다.
+const probeCamera = {
+  eye: [0, 0, 20], view: lookAt([0, 0, 20], [0, 0, 0], [0, 1, 0]),
+  projection: perspective(Math.PI / 4, canvas.width / canvas.height, 0.5, 100)
+};
+gl.clearColor(0, 0, 0, 1);
+gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+testRenderer.beginFrame(probeCamera, getLightingAt(0), { enabled: false });
+const cover = testRenderer.createMesh(createPlane());
+testRenderer.drawMesh(cover,
+  multiplyAll(rotationX(Math.PI / 2), scaling(10)),
+  { baseColor: [0.3, 0.3, 0.3] });
+const coveredBefore = new Uint8Array(4);
+gl.readPixels(500, 300, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, coveredBefore);
+drawSpotlightBeam(testRenderer, {}, {
+  enabled: true, position: [0, 0, -10], direction: [0, 0, -1],
+  innerAngle: 8*Math.PI/180, outerAngle: 14*Math.PI/180,
+  range: 45, color: [1, 0.72, 0.4]
+});
+const coveredAfter = new Uint8Array(4);
+gl.readPixels(500, 300, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, coveredAfter);
+const coveredUnchanged = coveredBefore.every((v,i) => v === coveredAfter[i]);
+const error = gl.getError();
+document.getElementById('result').textContent = JSON.stringify({
+  off, on, delta, groundDistance, beamLength, status, coveredUnchanged,
+  depthWrite: gl.getParameter(gl.DEPTH_WRITEMASK),
+  blendEnabled: gl.isEnabled(gl.BLEND), glError: error,
+  passed: delta[0] > delta[1] && delta[1] > delta[2] &&
+    delta[0] > 20 && delta[2] < 10 &&
+    Math.abs(beamLength - groundDistance) < 2 && coveredUnchanged &&
+    status.includes('자정') && status.includes('탐조등: ON') &&
+    gl.getParameter(gl.DEPTH_WRITEMASK) && !gl.isEnabled(gl.BLEND) &&
+    error === gl.NO_ERROR
+});
+</script>
