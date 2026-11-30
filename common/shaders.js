@@ -52,6 +52,7 @@ const PHONG_FRAGMENT_SHADER = `
   uniform float uShininess;
   uniform vec3 uEmissive;
   uniform bool uBeamMode;
+  uniform bool uBeamSoft;      // 가로등 빛 기둥 (C): 옆 테두리·윗단을 부드럽게
   uniform float uOpacity;
 
   // ---- 탐조등 (B·C 연동) ----
@@ -131,6 +132,32 @@ const PHONG_FRAGMENT_SHADER = `
   }
 
   void main() {
+    if (uBeamMode && uBeamSoft) {
+      // ---- 가로등 빛 기둥 (C) ----
+      // 윗부분이 잘린 원뿔의 옆면만 그립니다. v(=vTexCoord.y)는 윗단 0 → 지면 1.
+      //   1) 아래로 갈수록 투명: (1 − v)²  … 지면(v=1)에서 0이라 땅과 닿는 선이 안 보임
+      //   2) 윗단이 잘린 테두리가 보이지 않게 맨 위 15%에서 서서히 나타남
+      //   3) 옆 테두리: 원뿔 면을 비스듬히(스치듯) 보는 곳은 |N·V| 가 0에 가까움 → 투명.
+      //      |N·V| 0.1~1 전체에 걸쳐 서서히 진해지게 해서(제곱으로 한 번 더 완만하게)
+      //      옆 경계선이 보이지 않고, 가운데만 은은하게 진한 빛의 부피처럼 보입니다.
+      //   4) 멀리서 보면 옅게: 빛 기둥은 공기 중 먼지·습기에 빛이 흩어져 보이는 것이라
+      //      가까이서만 잘 보입니다. 카메라 거리 80 → 300 사이에서 세기를 100% → 30%로 줄여
+      //      전체 시점(카메라가 가로등에서 약 360~550)에서 가로등 자리만 튀지 않게 합니다.
+      //      추적·1인칭 시점에서 보는 거리(약 20~100)는 거의 그대로입니다.
+      float v = clamp(vTexCoord.y, 0.0, 1.0);
+      float fade = (1.0 - v) * (1.0 - v);
+      fade *= smoothstep(0.0, 0.15, v);
+      vec3 beamN = normalize(vNormal);
+      vec3 beamV = normalize(uCameraPosition - vWorldPosition);
+      float side = smoothstep(0.1, 1.0, abs(dot(beamN, beamV)));
+      fade *= side * side;
+      float viewDistance = length(uCameraPosition - vWorldPosition);
+      fade *= mix(1.0, 0.3, smoothstep(80.0, 300.0, viewDistance));
+      // 가산 혼합(SRC_ALPHA, ONE): 화면에 더해지는 빛 = 색 × 알파 = uEmissive × uOpacity × fade
+      gl_FragColor = vec4(uEmissive, uOpacity * fade);
+      return;
+    }
+
     if (uBeamMode) {
       float fade = spotDistanceFalloff(vTexCoord.y);
       gl_FragColor = vec4(uEmissive * fade,

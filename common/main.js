@@ -130,6 +130,7 @@
       if (state.cameraMode !== 'firstPerson') drawDrone(renderer, drone);
       drawShoreline(renderer, map, camera, lighting);
       drawWater(renderer, map, camera, lighting, spotlight, waterTime);
+      drawLampBeams(renderer, map.lamps, lighting.lampEmissive, lampLights.color);   // 가로등 빛 기둥 (C)
       drawSpotlightBeam(renderer, drone, spotlight);
       if (state.snowEnabled) drawSnow(renderer, snow, camera.view, camera.projection, lighting);
 

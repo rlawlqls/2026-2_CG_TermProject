@@ -68,7 +68,8 @@ src/                    # 담당자별 기능 코드 (HW2 tasks/ 대응)
   bridge.js             # B: 임시 연못을 가로지르는 다리 모델
   spotlight.js          # B: 탐조등 (자유 기능)
   camera.js             # C: 전체/추적/1인칭 시점, 줌
-  lighting.js           # C: 조명·정오/자정 (자유 기능)
+  lighting.js           # C: 조명·정오/자정 (자유 기능), 가로등 점광원
+  lampBeam.js           # C: 가로등 빛 기둥 (윗부분이 잘린 원뿔, 지면 쪽으로 투명)
 assets/
   textures/             # 텍스처 이미지 (HW2 textures/ 대응)
   map/                  # 로컬 좌표 변환 완료 지도 데이터

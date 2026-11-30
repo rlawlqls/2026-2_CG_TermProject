@@ -22,6 +22,7 @@ const DEFAULT_MATERIAL = {
   emissive: [0, 0, 0],
   opacity: 1.0,
   beam: false,
+  beamSoft: false,    // 가로등 빛 기둥 (C): beam 과 함께 true
 };
 
 function createRenderer(gl) {
@@ -68,7 +69,7 @@ function createRenderer(gl) {
     'uSkyAmbient', 'uGroundAmbient',
     'uBaseColor', 'uUseTexture', 'uTexture',
     'uMatAmbient', 'uMatDiffuse', 'uMatSpecular', 'uShininess', 'uEmissive',
-    'uBeamMode', 'uOpacity',
+    'uBeamMode', 'uBeamSoft', 'uOpacity',
     'uSpotEnabled', 'uSpotPosition', 'uSpotDirection',
     'uSpotCosInner', 'uSpotCosOuter', 'uSpotRange', 'uSpotColor',
     'uLampCount', 'uLampPositions', 'uLampColor', 'uLampIntensity', 'uLampRadius', 'uLampRange',
@@ -301,6 +302,7 @@ function createRenderer(gl) {
     gl.uniform1f(u.uShininess, m.shininess);
     gl.uniform3fv(u.uEmissive, m.emissive);
     gl.uniform1i(u.uBeamMode, m.beam ? 1 : 0);
+    gl.uniform1i(u.uBeamSoft, m.beamSoft ? 1 : 0);
     gl.uniform1f(u.uOpacity, m.opacity);
 
     if (m.opacity < 1) {
