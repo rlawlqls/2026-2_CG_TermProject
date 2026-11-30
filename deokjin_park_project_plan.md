@@ -188,7 +188,7 @@ deokjin-drone/
 │   ├── matrix.js        # HW 코드 기반 공통 행렬 연산
 │   ├── geometry.js      # B: 기본 Mesh
 │   ├── map.js           # A: 맵 생성 및 배치
-│   ├── island.js        # C: 맵 아래 두께(흙 단면)
+│   ├── island.js        # C: 땅 모양(공원 경계 기반 섬 외곽선)·맵 아래 두께(흙 단면)
 │   ├── drone.js         # B: 드론 모델링/이동
 │   ├── input.js         # B: 입력
 │   ├── camera.js        # C: 시점, 줌

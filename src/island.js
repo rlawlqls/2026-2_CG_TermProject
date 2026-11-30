@@ -1,28 +1,38 @@
 'use strict';
 
 // ============================================================================
-// 맵 두께(땅 단면) (담당: C)
-// 계약: initIsland(renderer) → island
-//       drawIsland(renderer, island, map)        ← map.bounds 사용
+// 땅 모양(섬 외곽선)과 맵 두께(땅 단면) (담당: C)
+// 계약: createIslandOutline(parkRing)                → outline ([x, z] 배열, 닫는 점 없음)
+//       createLandMeshData(outline, lakeRing, bounds) → 잔디 윗면 MeshData (호수 자리는 비움)
+//       clipPathsToOutline(pathFeatures, outline)    → 섬 밖으로 나간 산책로를 가장자리에서 자른 목록
+//       initIsland(renderer) → island
+//       drawIsland(renderer, island, map)            ← map.islandOutline (없으면 map.bounds 직사각형)
 //       getIslandExtent(bounds) → { centerX, centerZ, halfWidth, halfDepth, rimDepth }
 //
-// 맵 윗면(직사각형 잔디)은 A의 map.js 가 그리고, 이 파일은 그 아래 두께만 그립니다.
-// 직사각형 맵 모양 그대로 아래로 내린 직육면체(판)입니다.
+// 땅 모양: 직사각형 대신 공원 경계(가장 바깥 산책로를 따라가는 선, map JSON 의 parkBoundary)를
+// 바깥으로 조금 넓히고 모서리를 둥글려서, 안내도처럼 공원이 섬 모양으로 떠 있게 합니다.
+//   1) 바깥으로 넓히기: 각 꼭짓점을 바깥 법선 방향으로 margin 만큼 밀어냄 (가장 바깥 산책로가 가장자리에 붙지 않게)
+//   2) 둥글리기: Chaikin 곡선 — 변마다 1/4, 3/4 지점의 두 점으로 바꾸면 모서리가 깎여 부드러워짐.
+//      몇 번 반복하면 꺾인 다각형이 매끈한 곡선에 가까워집니다.
 //
-//   ┌──────────────────────────┐  ← A 의 지면 (y = topY)
+// 윗면(잔디)은 A 의 map.js 가 createLandMeshData 로 만들어 그리고, 이 파일은 그 아래 두께를 그립니다.
+//
+//   ╭──────────────────────────╮  ← 잔디 윗면 (y = topY), 외곽선 모양
 //   │▒▒ 잔디 뿌리 ▒▒▒▒▒▒▒▒▒▒▒▒▒│
-//   │░░ 흙 ░░░░░░░░░░░░░░░░░░░░│  ← 옆면 4개: 위에서부터 흙 지층 (경계가 물결치듯 자연스럽게)
+//   │░░ 흙 ░░░░░░░░░░░░░░░░░░░░│  ← 옆면: 외곽선을 따라 내린 벽. 위에서부터 흙 지층
 //   │▓▓ 바위 ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│
-//   └──────────────────────────┘  ← 바닥면 (아래를 향한 면)
+//   ╰──────────────────────────╯  ← 바닥면 (아래를 향한 면)
 //
-// 옆면 텍스처 좌표: u = 벽을 따라간 거리 / 반복 간격, v = 1 − (윗면에서 내려간 깊이 / 두께)
-// → 어느 벽이든 같은 깊이에 같은 지층이 오고, 모서리에서 무늬가 이어집니다.
+// 옆면 텍스처 좌표: u = 외곽선을 따라간 거리 / 반복 간격, v = 1 − (윗면에서 내려간 깊이 / 두께)
+// → 어느 곳이든 같은 깊이에 같은 지층이 오고, 둘레를 따라 무늬가 이어집니다.
 // ============================================================================
 
 const ISLAND = Object.freeze({
   topY: -0.08,          // A 의 지면 높이와 같음
   thicknessRatio: 0.09, // 두께 = 짧은 변 × 0.09 (280 → 약 25)
   textureRepeat: 64,    // 옆면 텍스처 한 장이 덮는 벽 길이
+  margin: 8,            // 공원 경계 바깥으로 넓힐 거리 (가장 바깥 산책로 밖 잔디 여백)
+  smoothPasses: 3,      // Chaikin 둥글리기 반복 횟수 (64점 → 512점)
 });
 
 function islandHash(x, y) {
@@ -84,80 +94,255 @@ function createSoilCanvas() {
   return canvas;
 }
 
-function createSlabMeshData(bounds, thickness) {
-  const positions = [];
-  const normals = [];
-  const uvs = [];
-  const indices = [];
+// ---- 외곽선 -------------------------------------------------------------------
+// 닫는 점(첫 점과 같은 마지막 점)을 뺀 복사본
+function islandOpenRing(ring) {
+  const points = ring.map(([x, z]) => [x, z]);
+  const first = points[0];
+  const last = points[points.length - 1];
+  if (points.length > 1 && first[0] === last[0] && first[1] === last[1]) points.pop();
+  return points;
+}
+
+// 신발끈 공식. x-z 평면에서 양수면 반시계 방향(+x 오른쪽, +z 위로 그렸을 때)
+function islandRingArea(ring) {
+  let sum = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const [x0, z0] = ring[i];
+    const [x1, z1] = ring[(i + 1) % ring.length];
+    sum += x0 * z1 - x1 * z0;
+  }
+  return sum / 2;
+}
+
+function islandInsideRing([x, z], ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, zi] = ring[i];
+    const [xj, zj] = ring[j];
+    if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+// 1) 바깥으로 넓히기
+// 변 a→b 의 바깥 법선: 반시계 다각형이면 오른쪽 법선 (dz, −dx) 가 바깥을 향함 (시계 방향이면 반대).
+// 꼭짓점은 양옆 두 변의 법선 평균 방향으로 밀되, 두 변과의 거리가 margin 이 되도록
+// 1 / cos(반각) 만큼 더 밉니다 (마이터). 뾰족한 곳에서 너무 멀리 튀지 않게 2배로 제한합니다.
+function islandOffsetRing(ring, distance) {
+  const sign = islandRingArea(ring) > 0 ? 1 : -1;
+  const edgeNormals = ring.map(([x0, z0], i) => {
+    const [x1, z1] = ring[(i + 1) % ring.length];
+    const length = Math.hypot(x1 - x0, z1 - z0) || 1;
+    return [sign * (z1 - z0) / length, -sign * (x1 - x0) / length];
+  });
+  return ring.map(([x, z], i) => {
+    const before = edgeNormals[(i - 1 + ring.length) % ring.length];
+    const after = edgeNormals[i];
+    let nx = before[0] + after[0];
+    let nz = before[1] + after[1];
+    const length = Math.hypot(nx, nz) || 1;
+    nx /= length;
+    nz /= length;
+    const cosHalf = Math.max(0.5, nx * after[0] + nz * after[1]);
+    return [x + nx * distance / cosHalf, z + nz * distance / cosHalf];
+  });
+}
+
+// 2) Chaikin 둥글리기: 변 p→q 마다 p 쪽 1/4 지점과 q 쪽 1/4 지점 두 점을 남깁니다.
+function islandChaikin(ring) {
+  const result = [];
+  ring.forEach(([x0, z0], i) => {
+    const [x1, z1] = ring[(i + 1) % ring.length];
+    result.push([x0 * 0.75 + x1 * 0.25, z0 * 0.75 + z1 * 0.25]);
+    result.push([x0 * 0.25 + x1 * 0.75, z0 * 0.25 + z1 * 0.75]);
+  });
+  return result;
+}
+
+function createIslandOutline(parkRing) {
+  let outline = islandOffsetRing(islandOpenRing(parkRing), ISLAND.margin);
+  for (let i = 0; i < ISLAND.smoothPasses; i++) outline = islandChaikin(outline);
+  return outline;
+}
+
+// ---- 다각형 채우기 (세로 띠 분할) ---------------------------------------------------
+// 모든 꼭짓점의 x 좌표로 세로 띠를 나누면, 띠 하나 안에서는 각 변이 직선 한 개로 지나갑니다.
+// 띠 가운데에서 변들을 z 순서로 정렬하면 (1,2번), (3,4번) … 변 사이가 다각형 안쪽입니다(짝홀 규칙).
+// 그 구간마다 사다리꼴 하나를 만듭니다. 외곽선과 호수 고리를 함께 넣으면 호수 자리는 자동으로 비고,
+// 오목한 모양에서도 바깥을 덮는 삼각형이 생기지 않습니다. (A 의 직사각형 지면 분할과 같은 방식)
+function islandFillStrips(rings, y, normalY, uvOf, data) {
+  const xs = [...new Set(rings.flatMap((ring) => ring.map((p) => p[0])))].sort((a, b) => a - b);
+  const zAt = ([a, b], x) => a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]);
+  for (let k = 1; k < xs.length; k++) {
+    const left = xs[k - 1];
+    const right = xs[k];
+    if (right - left < 1e-6) continue;
+    const mid = (left + right) / 2;
+    const edges = [];
+    rings.forEach((ring) => {
+      ring.forEach((a, i) => {
+        const b = ring[(i + 1) % ring.length];
+        if (mid > Math.min(a[0], b[0]) && mid < Math.max(a[0], b[0])) edges.push([a, b]);
+      });
+    });
+    edges.sort((e0, e1) => zAt(e0, mid) - zAt(e1, mid));
+    for (let j = 0; j + 1 < edges.length; j += 2) {
+      const lo = edges[j];
+      const hi = edges[j + 1];
+      const corners = [
+        [left, zAt(lo, left)], [right, zAt(lo, right)],
+        [right, zAt(hi, right)], [left, zAt(hi, left)],
+      ];
+      const base = data.positions.length / 3;
+      corners.forEach(([x, z]) => {
+        data.positions.push(x, y, z);
+        data.normals.push(0, normalY, 0);
+        data.uvs.push(...uvOf(x, z));
+      });
+      // 윗면은 기존 지면과 같은 감김 순서, 바닥면(아래를 향함)은 반대 순서
+      if (normalY > 0) data.indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
+      else data.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  }
+}
+
+function islandToMeshData(data) {
+  return {
+    positions: new Float32Array(data.positions),
+    normals: new Float32Array(data.normals),
+    uvs: new Float32Array(data.uvs),
+    indices: new Uint16Array(data.indices),
+  };
+}
+
+// 잔디 윗면: 외곽선 안쪽 − 호수. UV 는 기존 직사각형 지면과 같게 (맵 전체에 32번 반복)
+function createLandMeshData(outline, lakeRing, bounds) {
+  const data = { positions: [], normals: [], uvs: [], indices: [] };
+  const width = bounds.maxX - bounds.minX;
+  const depth = bounds.maxZ - bounds.minZ;
+  islandFillStrips([outline, islandOpenRing(lakeRing)], ISLAND.topY, 1,
+    (x, z) => [(x - bounds.minX) / width * 32, (bounds.maxZ - z) / depth * 32], data);
+  return islandToMeshData(data);
+}
+
+// ---- 산책로 자르기 ---------------------------------------------------------------
+// 선분 a→b 가 외곽선과 만나는 점 중 a 에 가장 가까운 점
+function islandOutlineCrossing(a, b, outline) {
+  let bestT = 1;
+  outline.forEach((p, i) => {
+    const q = outline[(i + 1) % outline.length];
+    const rx = b[0] - a[0];
+    const rz = b[1] - a[1];
+    const sx = q[0] - p[0];
+    const sz = q[1] - p[1];
+    const denom = rx * sz - rz * sx;
+    if (Math.abs(denom) < 1e-9) return;
+    const t = ((p[0] - a[0]) * sz - (p[1] - a[1]) * sx) / denom;
+    const u = ((p[0] - a[0]) * rz - (p[1] - a[1]) * rx) / denom;
+    if (t >= 0 && t <= bestT && u >= 0 && u <= 1) bestT = t;
+  });
+  return [a[0] + (b[0] - a[0]) * bestT, a[1] + (b[1] - a[1]) * bestT];
+}
+
+// 외곽선 밖으로 나간 산책로(공원 밖 도로로 이어지는 길)는 섬 가장자리에서 끊습니다.
+// 전부 안에 있는 산책로는 그대로 두고, 밖으로 나가는 것만 안쪽 구간들(LineString)로 나눕니다.
+function clipPathsToOutline(pathFeatures, outline) {
+  const result = [];
+  pathFeatures.forEach((feature) => {
+    const polylines = feature.geometryType === 'Polygon' ? feature.coordinates : [feature.coordinates];
+    const allInside = polylines.every((points) => points.every((p) => islandInsideRing(p, outline)));
+    if (allInside) {
+      result.push(feature);
+      return;
+    }
+    polylines.forEach((points) => {
+      let run = [];
+      points.forEach((p, i) => {
+        const inside = islandInsideRing(p, outline);
+        if (i === 0) {
+          if (inside) run.push(p);
+          return;
+        }
+        const prev = points[i - 1];
+        const prevInside = islandInsideRing(prev, outline);
+        if (prevInside && inside) {
+          run.push(p);
+        } else if (prevInside && !inside) {
+          run.push(islandOutlineCrossing(prev, p, outline));   // 가장자리에서 끊음
+          if (run.length >= 2) result.push({ ...feature, geometryType: 'LineString', coordinates: run });
+          run = [];
+        } else if (!prevInside && inside) {
+          run = [islandOutlineCrossing(p, prev, outline), p];  // 가장자리에서 다시 시작
+        }
+      });
+      if (run.length >= 2) result.push({ ...feature, geometryType: 'LineString', coordinates: run });
+    });
+  });
+  return result;
+}
+
+// ---- 두께 (옆면 + 바닥면) ----------------------------------------------------------
+// 외곽선 꼭짓점마다 위·아래 두 점을 두고 띠로 잇습니다. 법선은 꼭짓점의 바깥 방향(양옆 변 평균)이라
+// 둥근 외곽선을 따라 빛이 매끄럽게 바뀝니다. 텍스처 이음매를 위해 첫 점을 끝에 한 번 더 넣습니다.
+function createSlabMeshData(outline, thickness) {
+  const data = { positions: [], normals: [], uvs: [], indices: [] };
   const top = ISLAND.topY;
   const bottom = top - thickness;
-  const { minX, maxX, minZ, maxZ } = bounds;
   const repeat = ISLAND.textureRepeat;
   // 텍스처 맨 위·맨 아래 줄은 반복(REPEAT) 시 반대쪽과 섞일 수 있어 살짝 안쪽까지만 사용
   const vTop = 0.99;
   const vBottom = 0.01;
+  const sign = islandRingArea(outline) > 0 ? 1 : -1;
+  const count = outline.length;
 
-  function addQuad(corners, normal, cornerUvs) {
-    const base = positions.length / 3;
-    corners.forEach((p, k) => {
-      positions.push(...p);
-      normals.push(...normal);
-      uvs.push(...cornerUvs[k]);
-    });
-    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  let along = 0;
+  for (let i = 0; i <= count; i++) {
+    const [x, z] = outline[i % count];
+    const [xPrev, zPrev] = outline[(i - 1 + count) % count];
+    const [xNext, zNext] = outline[(i + 1) % count];
+    if (i > 0) along += Math.hypot(x - xPrev, z - zPrev);
+    const n = normalize([sign * (zNext - zPrev), 0, -sign * (xNext - xPrev)]);
+    const u = along / repeat;
+    data.positions.push(x, top, z, x, bottom, z);
+    data.normals.push(...n, ...n);
+    data.uvs.push(u, vTop, u, vBottom);
+    if (i > 0) {
+      const b = i * 2;
+      data.indices.push(b - 2, b, b + 1, b - 2, b + 1, b - 1);
+    }
   }
 
-  // 옆면 4개. u 는 둘레를 따라 누적한 거리라 모서리에서 무늬가 이어짐
-  const walls = [
-    // [시작점, 끝점, 바깥 법선]  — 위에서 보면 시계 반대 방향으로 한 바퀴
-    [[minX, maxZ], [maxX, maxZ], [0, 0, 1]],    // 남쪽 (+z)
-    [[maxX, maxZ], [maxX, minZ], [1, 0, 0]],    // 동쪽 (+x)
-    [[maxX, minZ], [minX, minZ], [0, 0, -1]],   // 북쪽 (-z)
-    [[minX, minZ], [minX, maxZ], [-1, 0, 0]],   // 서쪽 (-x)
-  ];
-  let along = 0;
-  walls.forEach(([[x0, z0], [x1, z1], normal]) => {
-    const length = Math.hypot(x1 - x0, z1 - z0);
-    const u0 = along / repeat;
-    const u1 = (along + length) / repeat;
-    addQuad(
-      [[x0, top, z0], [x1, top, z1], [x1, bottom, z1], [x0, bottom, z0]],
-      normal,
-      [[u0, vTop], [u1, vTop], [u1, vBottom], [u0, vBottom]]
-    );
-    along += length;
-  });
-
   // 바닥면: 바위 줄(맨 아래)만 쓰고 u 는 x 로 반복
-  addQuad(
-    [[minX, bottom, minZ], [maxX, bottom, minZ], [maxX, bottom, maxZ], [minX, bottom, maxZ]],
-    [0, -1, 0],
-    [[minX / repeat, vBottom], [maxX / repeat, vBottom], [maxX / repeat, vBottom + 0.05], [minX / repeat, vBottom + 0.05]]
-  );
+  islandFillStrips([outline], bottom, -1, (x) => [x / repeat, vBottom + 0.02], data);
+  return islandToMeshData(data);
+}
 
-  return {
-    positions: new Float32Array(positions),
-    normals: new Float32Array(normals),
-    uvs: new Float32Array(uvs),
-    indices: new Uint16Array(indices),
-  };
+// 지도 JSON 이 로드되기 전에는 bounds 직사각형을 외곽선으로 씁니다.
+function islandBoundsOutline(bounds) {
+  return [
+    [bounds.minX, bounds.maxZ], [bounds.maxX, bounds.maxZ],
+    [bounds.maxX, bounds.minZ], [bounds.minX, bounds.minZ],
+  ];
 }
 
 function initIsland(renderer) {
   return {
     mesh: null,
-    boundsKey: '',
+    source: null,
     texture: renderer.createCanvasTexture(createSoilCanvas(), { repeat: true }),
   };
 }
 
-// 지도 JSON 이 로드되면 bounds 가 바뀌므로, bounds 가 달라졌을 때만 메시를 다시 만듭니다.
+// 외곽선(지도 로딩 후 map.islandOutline)이 바뀌었을 때만 메시를 다시 만듭니다.
 function drawIsland(renderer, island, map) {
   const bounds = map.bounds;
-  const key = [bounds.minX, bounds.maxX, bounds.minZ, bounds.maxZ].join(',');
-  if (key !== island.boundsKey) {
-    island.mesh = renderer.createMesh(createSlabMeshData(bounds, getIslandExtent(bounds).rimDepth));
-    island.boundsKey = key;
+  const source = map.islandOutline
+    || [bounds.minX, bounds.maxX, bounds.minZ, bounds.maxZ].join(',');
+  if (source !== island.source) {
+    const outline = map.islandOutline || islandBoundsOutline(bounds);
+    island.mesh = renderer.createMesh(createSlabMeshData(outline, getIslandExtent(bounds).rimDepth));
+    island.source = source;
   }
   renderer.drawMesh(island.mesh, identity(), {
     texture: island.texture,
@@ -169,3 +354,6 @@ function drawIsland(renderer, island, map) {
 window.initIsland = initIsland;
 window.drawIsland = drawIsland;
 window.getIslandExtent = getIslandExtent;
+window.createIslandOutline = createIslandOutline;
+window.createLandMeshData = createLandMeshData;
+window.clipPathsToOutline = clipPathsToOutline;

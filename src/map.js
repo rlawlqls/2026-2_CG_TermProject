@@ -574,7 +574,11 @@ function initMap(renderer) {
       const surfaceData = createWaterMeshData(lakeData);
       map.water = initWater(renderer, lakeData, surfaceData);
       map.shoreline = initShoreline(renderer, lake.coordinates[0], data, surfaceData);
-      map.meshes.ground = renderer.createMesh(createGroundOutsideLake(map.bounds, lake.coordinates[0]));
+      // 땅 모양 (C, island.js): 공원 경계를 조금 넓혀 둥글린 섬 모양. 잔디도 이 모양으로 자른다.
+      map.islandOutline = createIslandOutline(data.parkBoundary[0].coordinates[0]);
+      map.meshes.ground = renderer.createMesh(
+        createLandMeshData(map.islandOutline, lake.coordinates[0], map.bounds)
+      );
       map.groundUsesWorldCoordinates = true;
       const bridgePaths = data.paths.filter((feature) =>
         isPathOverWater(feature, lake.coordinates[0])
@@ -596,7 +600,10 @@ function initMap(renderer) {
       );
       if (map.library) pavilionBuildingIds.add(map.library.info.building.id);
       const landPaths = data.paths.filter((feature) => !skippedPathIds.has(feature.id));
-      map.meshes.paths = renderer.createMesh(createPathMeshData(landPaths));
+      // 섬 밖 도로로 이어지는 산책로는 섬 가장자리에서 끊는다 (C, island.js)
+      map.meshes.paths = renderer.createMesh(
+        createPathMeshData(clipPathsToOutline(landPaths, map.islandOutline))
+      );
       // 섬 가장자리에 닿는 다리 끝은 가로 난간으로 막지 않고 통로로 연다.
       const openBridgeEnds = pavilionSites.flatMap((site) =>
         site.entrances.map((entrance) => entrance.point)
