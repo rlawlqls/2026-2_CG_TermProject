@@ -264,6 +264,30 @@ function createPathMeshData(pathFeatures) {
   };
 }
 
+function isPointInsidePolygon([x, z], polygon) {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i, i++) {
+    const [xi, zi] = polygon[i];
+    const [xj, zj] = polygon[j];
+    const crossesZ = (zi > z) !== (zj > z);
+    if (crossesZ && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+// 선분 중점이 호수 안에 있으면 일반 산책로가 아니라 3D 다리로 처리한다.
+function isPathOverWater(feature, lakePolygon) {
+  if (feature.geometryType !== 'LineString') return false;
+  for (let i = 0; i < feature.coordinates.length - 1; i++) {
+    const [x0, z0] = feature.coordinates[i];
+    const [x1, z1] = feature.coordinates[i + 1];
+    if (isPointInsidePolygon([(x0 + x1) * 0.5, (z0 + z1) * 0.5], lakePolygon)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function getBuildingHeight(feature) {
   if (feature.name === '전주시민예술회관') return 6.0;
   if (feature.name === '연화정 도서관') return 4.5;
@@ -285,6 +309,36 @@ function getBuildingMaterial(feature) {
 
 function isRepresentativeHanok(feature) {
   return feature.name === '연화정 도서관' || feature.name === '연지정';
+}
+
+function isLibraryGate(feature) {
+  return feature.building === 'roof' && feature.geometryType === 'Polygon';
+}
+
+function createLibraryGatePlacement(feature) {
+  const ring = feature.coordinates[0].slice(0, -1);
+  const center = ring.reduce(
+    (sum, [x, z]) => [sum[0] + x / ring.length, sum[1] + z / ring.length],
+    [0, 0]
+  );
+  let longestEdge = [1, 0];
+  let longestLength = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const [x0, z0] = ring[i];
+    const [x1, z1] = ring[(i + 1) % ring.length];
+    const edge = [x1 - x0, z1 - z0];
+    const length = Math.hypot(...edge);
+    if (length > longestLength) {
+      longestLength = length;
+      longestEdge = edge;
+    }
+  }
+  // 가장 긴 지붕 변을 문의 가로축(local X)으로 사용한다.
+  return {
+    x: center[0],
+    z: center[1],
+    yaw: Math.atan2(-longestEdge[1], longestEdge[0]),
+  };
 }
 
 // OSM 건물 외곽선을 위로 돌출하여 지붕 상판과 외벽을 만든다.
@@ -480,9 +534,12 @@ function initMap(renderer) {
       buildings: [],
       windows: [],
       hanokRoofs: [],
+      gateRoofs: [],
+      gateCube: renderer.createMesh(createCube()),
       treeTrunk: renderer.createMesh(createCylinder(10)),
       treeCrown: renderer.createMesh(createSphere(8, 10)),
-      bridgeCube: renderer.createMesh(createCube()),
+      bridgeDeck: null,
+      bridgeRails: null,
     },
     textures: {
       grass: renderer.createCheckerTexture('#668f43', '#759f4e'),
@@ -494,7 +551,7 @@ function initMap(renderer) {
     loadError: null,
     trees: [],
     lamps: [],
-    bridgePath: [],
+    libraryGates: [],
   };
 
   renderer.loadTexture('assets/textures/grass-lowpoly.png', { repeat: true })
@@ -522,13 +579,28 @@ function initMap(renderer) {
         throw new Error('덕진호수 polygon을 지도 데이터에서 찾지 못했습니다.');
       }
       map.bounds = { ...data.metadata.bounds };
+<<<<<<< HEAD
       const lakeData = createLakeMeshData(lake.coordinates[0]);
       map.meshes.lake = renderer.createMesh(lakeData);
       map.water = initWater(renderer, lakeData);
       map.shoreline = initShoreline(renderer, lake.coordinates[0], data);
       map.meshes.paths = renderer.createMesh(createPathMeshData(data.paths));
+=======
+      map.meshes.lake = renderer.createMesh(createLakeMeshData(lake.coordinates[0]));
+      const bridgePaths = data.paths.filter((feature) =>
+        isPathOverWater(feature, lake.coordinates[0])
+      );
+      const bridgePathIds = new Set(bridgePaths.map((feature) => feature.id));
+      const landPaths = data.paths.filter((feature) => !bridgePathIds.has(feature.id));
+      map.meshes.paths = renderer.createMesh(createPathMeshData(landPaths));
+      const bridgeMeshData = createBridgeMeshData(
+        bridgePaths.map((feature) => feature.coordinates)
+      );
+      map.meshes.bridgeDeck = renderer.createMesh(bridgeMeshData.deck);
+      map.meshes.bridgeRails = renderer.createMesh(bridgeMeshData.rails);
+>>>>>>> 97c14e6787691c0ae5174e6c5606cdc7b3a8c511
       map.meshes.buildings = data.buildings
-        .filter((feature) => feature.geometryType === 'Polygon')
+        .filter((feature) => feature.geometryType === 'Polygon' && !isLibraryGate(feature))
         .map((feature) => ({
           feature,
           mesh: renderer.createMesh(createBuildingMeshData(feature)),
@@ -543,12 +615,13 @@ function initMap(renderer) {
           feature,
           mesh: renderer.createMesh(createHanokRoofMeshData(feature)),
         }));
+      const gateFeatures = data.buildings.filter(isLibraryGate);
+      map.meshes.gateRoofs = gateFeatures.map((feature) =>
+        renderer.createMesh(createHanokRoofMeshData(feature))
+      );
+      map.libraryGates = gateFeatures.map(createLibraryGatePlacement);
       map.trees = createTreePlacements(data, lake.coordinates[0]);
       map.lamps = createLampPlacements(data, lake.coordinates[0], map.trees);
-      const mainBridge = data.paths.find((feature) => feature.id === 'way/1367280856');
-      map.bridgePath = mainBridge && mainBridge.geometryType === 'LineString'
-        ? mainBridge.coordinates
-        : [];
       map.dataLoaded = true;
     })
     .catch((error) => {
@@ -603,8 +676,11 @@ function drawMap(renderer, map) {
     );
   }
 
-  if (map.bridgePath.length >= 2) {
-    drawBridge(renderer, { cube: map.meshes.bridgeCube }, map.bridgePath);
+  if (map.meshes.bridgeDeck && map.meshes.bridgeRails) {
+    drawBridge(renderer, {
+      deck: map.meshes.bridgeDeck,
+      rails: map.meshes.bridgeRails,
+    });
   }
 
   map.meshes.buildings.forEach((building) => {
@@ -630,6 +706,35 @@ function drawMap(renderer, map) {
     );
   });
 
+  map.libraryGates.forEach((gate) => {
+    const root = multiply(translation(gate.x, 0, gate.z), rotationY(gate.yaw));
+    const gateModel = (x, y, z, sx, sy, sz) => multiplyAll(
+      root,
+      translation(x, y, z),
+      scaling(sx, sy, sz)
+    );
+    const timber = {
+      baseColor: [0.42, 0.25, 0.11],
+      ambient: 0.8,
+      diffuse: 0.85,
+      specular: 0.12,
+      shininess: 14,
+    };
+    // 가운데 통행 공간을 비우고 양쪽 목재 기둥과 상부 들보만 배치한다.
+    [-0.98, 0.98].forEach((x) => {
+      renderer.drawMesh(
+        map.meshes.gateCube,
+        gateModel(x, 1.42, 0, 0.2, 1.42, 0.25),
+        timber
+      );
+    });
+    renderer.drawMesh(
+      map.meshes.gateCube,
+      gateModel(0, 2.68, 0, 1.28, 0.16, 0.28),
+      timber
+    );
+  });
+
   map.meshes.hanokRoofs.forEach((roof) => {
     renderer.drawMesh(
       roof.mesh,
@@ -640,6 +745,20 @@ function drawMap(renderer, map) {
         diffuse: 0.78,
         specular: 0.28,
         shininess: 24,
+      }
+    );
+  });
+
+  map.meshes.gateRoofs.forEach((roof) => {
+    renderer.drawMesh(
+      roof,
+      identity(),
+      {
+        baseColor: [0.13, 0.16, 0.15],
+        ambient: 0.82,
+        diffuse: 0.76,
+        specular: 0.3,
+        shininess: 26,
       }
     );
   });
