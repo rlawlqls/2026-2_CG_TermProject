@@ -23,9 +23,41 @@
     const state = {
       cameraMode: 'overview',
       isNight: false,
+      timeOfDay: 12,          // 0~24시. 조명은 이 값으로 계산합니다 (lighting.js)
       snowEnabled: false,
       spotlightEnabled: false,
     };
+
+    // ---- 정오/자정 전환 + 시각 슬라이더 (C 자유 기능) ----
+    // N 키는 input.js 가 state.isNight 만 뒤집습니다. 여기서 그 변화를 감지해
+    // 시각을 0시(자정) 또는 12시(정오)로 즉시 옮깁니다.
+    // 슬라이더는 임의 시각을 고르는 보조 기능이며, 고른 시각이 밤인지에 따라
+    // isNight 를 맞춰 두어 다음 N 키가 반대쪽(정오↔자정)으로 가게 합니다.
+    const timeSlider = document.getElementById('timeSlider');
+    const timeValue = document.getElementById('timeValue');
+    let lastIsNight = state.isNight;
+
+    function syncTimeUI() {
+      timeSlider.value = String(state.timeOfDay);
+      timeValue.textContent = `${formatHours(state.timeOfDay)} ${getTimeLabel(state.timeOfDay)}`;
+    }
+
+    // 시각을 바꾸고, 그 시각이 밤인지에 맞춰 isNight 도 갱신합니다.
+    // (lastIsNight 도 같이 맞춰서 N 키 처리로 오인하지 않게 함)
+    function setTimeOfDay(hours) {
+      state.timeOfDay = ((hours % 24) + 24) % 24;
+      state.isNight = isNightAt(state.timeOfDay);
+      lastIsNight = state.isNight;
+      syncTimeUI();
+    }
+
+    timeSlider.addEventListener('input', () => {
+      setTimeOfDay(Number(timeSlider.value));
+    });
+    // 슬라이더를 놓으면 포커스를 돌려줍니다. (포커스가 남으면 키 입력이 슬라이더로 감)
+    timeSlider.addEventListener('change', () => timeSlider.blur());
+    timeSlider.addEventListener('pointerup', () => timeSlider.blur());
+    syncTimeUI();
 
     const renderer = createRenderer(gl);
     const map = initMap(renderer);
@@ -46,12 +78,19 @@
       lastMs = nowMs;
       fps = fps * 0.9 + (dt > 0 ? 1 / dt : 0) * 0.1;
 
+      // N 키 처리: isNight 가 바뀌었으면 정오/자정으로 즉시 이동
+      if (state.isNight !== lastIsNight) {
+        state.timeOfDay = state.isNight ? 0 : 12;
+        lastIsNight = state.isNight;
+        syncTimeUI();
+      }
+
       // 갱신
       updateDrone(drone, input.keys, dt, map.bounds);
       if (state.snowEnabled) updateSnow(snow, dt, drone.position);
 
       const camera = getCamera(state.cameraMode, drone, map.bounds, canvas.width / canvas.height, dt);
-      const lighting = getLighting(state.isNight);
+      const lighting = getLightingAt(state.timeOfDay);
       const spotlight = getSpotlight(drone, state.spotlightEnabled);
 
       // 렌더링
@@ -60,6 +99,7 @@
       gl.clearColor(...lighting.clearColor);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
+      renderer.drawSky(camera, lighting);   // 하늘 그라데이션·해·달·별 (C)
       renderer.beginFrame(camera, lighting, spotlight);
       drawMap(renderer, map);
       drawDrone(renderer, drone);
@@ -70,7 +110,7 @@
       const p = drone.position.map((v) => v.toFixed(1)).join(', ');
       status.textContent =
         `FPS ${fps.toFixed(0)} | 시점: ${state.cameraMode} | ` +
-        `${state.isNight ? '자정' : '정오'} | 눈: ${state.snowEnabled ? 'ON' : 'OFF'} | ` +
+        `${formatHours(state.timeOfDay)} ${getTimeLabel(state.timeOfDay)} | 눈: ${state.snowEnabled ? 'ON' : 'OFF'} | ` +
         `탐조등: ${state.spotlightEnabled ? 'ON' : 'OFF'} | 드론: (${p})`;
 
       requestAnimationFrame(frame);

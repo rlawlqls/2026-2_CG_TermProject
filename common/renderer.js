@@ -65,6 +65,7 @@ function createRenderer(gl) {
     'uModelMatrix', 'uViewProjectionMatrix', 'uNormalMatrix',
     'uCameraPosition', 'uLightDirection', 'uLightColor',
     'uAmbientStrength', 'uDiffuseStrength', 'uSpecularStrength',
+    'uSkyAmbient', 'uGroundAmbient',
     'uBaseColor', 'uUseTexture', 'uTexture',
     'uMatAmbient', 'uMatDiffuse', 'uMatSpecular', 'uShininess', 'uEmissive',
     'uBeamMode', 'uOpacity',
@@ -75,6 +76,21 @@ function createRenderer(gl) {
   uniformNames.forEach((name) => {
     u[name] = gl.getUniformLocation(program, name);
   });
+
+  // ---- 하늘 (C): 화면 전체 삼각형 + 하늘 셰이더 -----------------------------
+  // 사각형(삼각형 2개) 대신 화면을 넘치게 덮는 큰 삼각형 1개를 씁니다.
+  const skyProgram = createProgram(SKY_VERTEX_SHADER, SKY_FRAGMENT_SHADER);
+  const skyPositionLocation = gl.getAttribLocation(skyProgram, 'aPosition');
+  const skyUniforms = {};
+  [
+    'uInverseViewProjection', 'uCameraPosition', 'uZenithColor', 'uHorizonColor',
+    'uSkyGlow', 'uSkyGlowStrength', 'uSunDirection', 'uSunColor', 'uStarAlpha',
+  ].forEach((name) => {
+    skyUniforms[name] = gl.getUniformLocation(skyProgram, name);
+  });
+  const skyTriangle = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, skyTriangle);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
 
   // ---- Mesh ----------------------------------------------------------------
   function createBuffer(target, data) {
@@ -168,9 +184,39 @@ function createRenderer(gl) {
 
   // ---- Frame ---------------------------------------------------------------
   let viewProjectionMatrix = identity();
+  let frameLighting = null;   // 이번 프레임 조명. 가로등 등이 lampEmissive 를 읽어 감
+
+  // clear 직후, 맵보다 먼저 한 번: 하늘 배경을 그립니다.
+  // 깊이를 쓰지 않으므로 이후 그리는 모든 물체가 하늘 앞에 보입니다.
+  function drawSky(camera, lighting) {
+    const inverse = new Float32Array(16);
+    glMatrix.mat4.invert(inverse, multiply(camera.projection, camera.view));
+
+    gl.useProgram(skyProgram);
+    gl.uniformMatrix4fv(skyUniforms.uInverseViewProjection, false, inverse);
+    gl.uniform3fv(skyUniforms.uCameraPosition, camera.eye);
+    gl.uniform3fv(skyUniforms.uZenithColor, lighting.sky.zenith);
+    gl.uniform3fv(skyUniforms.uHorizonColor, lighting.sky.horizon);
+    gl.uniform3fv(skyUniforms.uSkyGlow, lighting.sky.glow);
+    gl.uniform1f(skyUniforms.uSkyGlowStrength, lighting.sky.glowStrength);
+    gl.uniform3fv(skyUniforms.uSunDirection, lighting.sky.sunDirection);
+    gl.uniform3fv(skyUniforms.uSunColor, lighting.sky.sunColor);
+    gl.uniform1f(skyUniforms.uStarAlpha, lighting.sky.starAlpha);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, skyTriangle);
+    gl.enableVertexAttribArray(skyPositionLocation);
+    gl.vertexAttribPointer(skyPositionLocation, 2, gl.FLOAT, false, 0, 0);
+
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.depthMask(true);
+    gl.enable(gl.DEPTH_TEST);
+  }
 
   // 매 프레임 시작 시 한 번: 카메라·조명·탐조등 uniform 설정
   function beginFrame(camera, lighting, spotlight) {
+    frameLighting = lighting;
     gl.useProgram(program);
     viewProjectionMatrix = multiply(camera.projection, camera.view);
     gl.uniformMatrix4fv(u.uViewProjectionMatrix, false, viewProjectionMatrix);
@@ -181,6 +227,8 @@ function createRenderer(gl) {
     gl.uniform1f(u.uAmbientStrength, lighting.ambient);
     gl.uniform1f(u.uDiffuseStrength, lighting.diffuse);
     gl.uniform1f(u.uSpecularStrength, lighting.specular);
+    gl.uniform3fv(u.uSkyAmbient, lighting.skyAmbient);
+    gl.uniform3fv(u.uGroundAmbient, lighting.groundAmbient);
 
     gl.uniform1i(u.uSpotEnabled, spotlight.enabled ? 1 : 0);
     if (spotlight.enabled) {
@@ -249,9 +297,12 @@ function createRenderer(gl) {
     createMesh,
     loadTexture,
     createCheckerTexture,
+    drawSky,
     beginFrame,
     drawMesh,
     getViewProjectionMatrix: () => viewProjectionMatrix,
+    // 가로등 예: emissive: LAMP_COLOR.map((c) => c * renderer.getLighting().lampEmissive)
+    getLighting: () => frameLighting,
   };
 }
 
