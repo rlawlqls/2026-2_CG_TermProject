@@ -49,7 +49,9 @@ function appendHorizontalBridgeBar(target, cube, start, end, y, halfWidth, halfH
   );
 }
 
-function createBridgeMeshData(polylines) {
+// options.openEnds: [[x, z], ...] — 섬 기단 등에 닿아 난간으로 막지 않을 막다른 끝점.
+function createBridgeMeshData(polylines, options = {}) {
+  const openEndKeys = new Set((options.openEnds || []).map(([x, z]) => bridgeJointKey(x, z)));
   const cube = createCube();
   const deck = { positions: [], normals: [], uvs: [], indices: [] };
   const rails = { positions: [], normals: [], uvs: [], indices: [] };
@@ -149,6 +151,7 @@ function createBridgeMeshData(polylines) {
 
     // 실제 막다른 끝은 가로 난간으로 닫는다.
     if (joint.railEnds.length === 1) {
+      if (openEndKeys.has(bridgeJointKey(joint.x, joint.z))) return;
       appendHorizontalBridgeBar(
         rails,
         cube,

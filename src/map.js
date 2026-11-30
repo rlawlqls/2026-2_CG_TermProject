@@ -264,17 +264,6 @@ function createPathMeshData(pathFeatures) {
   };
 }
 
-function isPointInsidePolygon([x, z], polygon) {
-  let inside = false;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i, i++) {
-    const [xi, zi] = polygon[i];
-    const [xj, zj] = polygon[j];
-    const crossesZ = (zi > z) !== (zj > z);
-    if (crossesZ && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
-  }
-  return inside;
-}
-
 // 선분 중점이 호수 안에 있으면 일반 산책로가 아니라 3D 다리로 처리한다.
 function isPathOverWater(feature, lakePolygon) {
   if (feature.geometryType !== 'LineString') return false;
@@ -552,6 +541,7 @@ function initMap(renderer) {
     trees: [],
     lamps: [],
     libraryGates: [],
+    pavilions: [],
   };
 
   renderer.loadTexture('assets/textures/grass-lowpoly.png', { repeat: true })
@@ -586,25 +576,39 @@ function initMap(renderer) {
       const bridgePaths = data.paths.filter((feature) =>
         isPathOverWater(feature, lake.coordinates[0])
       );
-      const bridgePathIds = new Set(bridgePaths.map((feature) => feature.id));
-      const landPaths = data.paths.filter((feature) => !bridgePathIds.has(feature.id));
-      map.meshes.paths = renderer.createMesh(createPathMeshData(landPaths));
-      const bridgeMeshData = createBridgeMeshData(
-        bridgePaths.map((feature) => feature.coordinates)
+      const bridgePolylines = bridgePaths.map((feature) => feature.coordinates);
+      // 호수 안 원형 포장 polygon은 섬 기단으로, 그 위 건물은 정자로 따로 만든다.
+      map.pavilions = initLakePavilions(renderer, data, lake.coordinates[0], bridgePolylines);
+      const pavilionSites = map.pavilions.map((item) => item.site);
+      const skippedPathIds = new Set([
+        ...bridgePaths.map((feature) => feature.id),
+        ...pavilionSites.map((site) => site.island.id),
+      ]);
+      const pavilionBuildingIds = new Set(
+        pavilionSites.filter((site) => site.building).map((site) => site.building.id)
       );
+      const landPaths = data.paths.filter((feature) => !skippedPathIds.has(feature.id));
+      map.meshes.paths = renderer.createMesh(createPathMeshData(landPaths));
+      // 섬 가장자리에 닿는 다리 끝은 가로 난간으로 막지 않고 통로로 연다.
+      const openBridgeEnds = pavilionSites.flatMap((site) =>
+        site.entrances.map((entrance) => entrance.point)
+      );
+      const bridgeMeshData = createBridgeMeshData(bridgePolylines, { openEnds: openBridgeEnds });
       map.meshes.bridgeDeck = renderer.createMesh(bridgeMeshData.deck);
       map.meshes.bridgeRails = renderer.createMesh(bridgeMeshData.rails);
-      map.meshes.buildings = data.buildings
+      const regularBuildings = data.buildings
+        .filter((feature) => !pavilionBuildingIds.has(feature.id));
+      map.meshes.buildings = regularBuildings
         .filter((feature) => feature.geometryType === 'Polygon' && !isLibraryGate(feature))
         .map((feature) => ({
           feature,
           mesh: renderer.createMesh(createBuildingMeshData(feature)),
           material: getBuildingMaterial(feature),
         }));
-      map.meshes.windows = data.buildings
+      map.meshes.windows = regularBuildings
         .filter((feature) => feature.geometryType === 'Polygon' && feature.building !== 'roof')
         .map((feature) => renderer.createMesh(createWindowBandMeshData(feature)));
-      map.meshes.hanokRoofs = data.buildings
+      map.meshes.hanokRoofs = regularBuildings
         .filter(isRepresentativeHanok)
         .map((feature) => ({
           feature,
@@ -677,6 +681,8 @@ function drawMap(renderer, map) {
       rails: map.meshes.bridgeRails,
     });
   }
+
+  drawLakePavilions(renderer, map.pavilions, map.textures);
 
   map.meshes.buildings.forEach((building) => {
     renderer.drawMesh(
