@@ -1,0 +1,4676 @@
+{
+  "type": "FeatureCollection",
+  "name": "Deokjin Park OSM extract",
+  "metadata": {
+    "source": "OpenStreetMap API 0.6 map endpoint",
+    "sourceUrl": "https://api.openstreetmap.org/api/0.6/map?bbox=127.12,35.8465,127.126,35.8506",
+    "attribution": "© OpenStreetMap contributors",
+    "copyright": "https://www.openstreetmap.org/copyright",
+    "fetchedAt": "2026-11-30T10:47:55.001Z",
+    "center": {
+      "lat": 35.8486132,
+      "lon": 127.1230441
+    },
+    "bbox": {
+      "south": 35.8465,
+      "west": 127.12,
+      "north": 35.8506,
+      "east": 127.126
+    }
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "id": "way/37193356",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1223832,
+            35.8468594
+          ],
+          [
+            127.122318,
+            35.8469627
+          ],
+          [
+            127.1221978,
+            35.8469895
+          ],
+          [
+            127.1220067,
+            35.8469613
+          ],
+          [
+            127.1218614,
+            35.8469642
+          ],
+          [
+            127.1218373,
+            35.84717
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/101146132",
+      "properties": {
+        "category": "path",
+        "name": "창포길",
+        "highway": "pedestrian",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1206578,
+            35.8479306
+          ],
+          [
+            127.1206914,
+            35.8479782
+          ],
+          [
+            127.1207216,
+            35.8480139
+          ],
+          [
+            127.1207043,
+            35.8481514
+          ],
+          [
+            127.1206593,
+            35.848289
+          ],
+          [
+            127.1206506,
+            35.8483115
+          ],
+          [
+            127.1206015,
+            35.8484376
+          ],
+          [
+            127.1205441,
+            35.8485504
+          ],
+          [
+            127.1203861,
+            35.8486715
+          ],
+          [
+            127.1203246,
+            35.8488111
+          ],
+          [
+            127.1203145,
+            35.8490125
+          ],
+          [
+            127.1203266,
+            35.8491614
+          ],
+          [
+            127.1203636,
+            35.8493
+          ],
+          [
+            127.1204193,
+            35.8494147
+          ],
+          [
+            127.1204818,
+            35.8495364
+          ],
+          [
+            127.1205884,
+            35.8496344
+          ],
+          [
+            127.120778,
+            35.8497474
+          ],
+          [
+            127.1208837,
+            35.8498119
+          ],
+          [
+            127.1210016,
+            35.8498759
+          ],
+          [
+            127.1210656,
+            35.8499379
+          ],
+          [
+            127.1211507,
+            35.8500915
+          ],
+          [
+            127.1213062,
+            35.8502255
+          ],
+          [
+            127.1214106,
+            35.8502866
+          ],
+          [
+            127.1215762,
+            35.8503322
+          ],
+          [
+            127.1216384,
+            35.8503403
+          ],
+          [
+            127.1217912,
+            35.850325
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/231159443",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "concrete"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1224372,
+            35.8502012
+          ],
+          [
+            127.1229138,
+            35.8500297
+          ],
+          [
+            127.1232366,
+            35.8499267
+          ],
+          [
+            127.1233352,
+            35.8498967
+          ],
+          [
+            127.1235299,
+            35.8498458
+          ],
+          [
+            127.1235484,
+            35.8498441
+          ],
+          [
+            127.1236959,
+            35.8498304
+          ],
+          [
+            127.1238724,
+            35.8498001
+          ],
+          [
+            127.123957,
+            35.8498324
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/231159444",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "paving_stones"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1242109,
+            35.8497392
+          ],
+          [
+            127.1241865,
+            35.849715
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/231159445",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1225584,
+            35.8477858
+          ],
+          [
+            127.122519,
+            35.8477401
+          ],
+          [
+            127.1222235,
+            35.8479768
+          ],
+          [
+            127.1221395,
+            35.8480294
+          ],
+          [
+            127.1220204,
+            35.8481277
+          ],
+          [
+            127.1218666,
+            35.8482404
+          ],
+          [
+            127.1216818,
+            35.8482827
+          ],
+          [
+            127.1215662,
+            35.8483599
+          ],
+          [
+            127.1214056,
+            35.8484492
+          ],
+          [
+            127.1212558,
+            35.8485325
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/470940544",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "concrete"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1241796,
+            35.849762
+          ],
+          [
+            127.1242109,
+            35.8497392
+          ],
+          [
+            127.1243041,
+            35.8495158
+          ],
+          [
+            127.1243206,
+            35.8493675
+          ],
+          [
+            127.1243479,
+            35.8493294
+          ],
+          [
+            127.1243555,
+            35.8493188
+          ],
+          [
+            127.1244086,
+            35.849289
+          ],
+          [
+            127.1246418,
+            35.849284
+          ],
+          [
+            127.1248064,
+            35.8492974
+          ],
+          [
+            127.1249278,
+            35.8493134
+          ],
+          [
+            127.1250341,
+            35.8493645
+          ],
+          [
+            127.1251783,
+            35.8493804
+          ],
+          [
+            127.1252585,
+            35.849328
+          ],
+          [
+            127.1253268,
+            35.8492727
+          ],
+          [
+            127.1252637,
+            35.8490576
+          ],
+          [
+            127.1252637,
+            35.8490272
+          ],
+          [
+            127.125276,
+            35.8489688
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/470940546",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "concrete"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1252637,
+            35.8490272
+          ],
+          [
+            127.1253535,
+            35.8489596
+          ],
+          [
+            127.1254185,
+            35.8487981
+          ],
+          [
+            127.1253738,
+            35.8486234
+          ],
+          [
+            127.1254389,
+            35.8484587
+          ],
+          [
+            127.1254011,
+            35.8482708
+          ],
+          [
+            127.125282,
+            35.848146
+          ],
+          [
+            127.1249104,
+            35.8480566
+          ],
+          [
+            127.1245878,
+            35.8480097
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/470940549",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1223042,
+            35.8470569
+          ],
+          [
+            127.1224993,
+            35.8471046
+          ],
+          [
+            127.1227435,
+            35.8472276
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/470940550",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1228105,
+            35.8474365
+          ],
+          [
+            127.1229892,
+            35.8473221
+          ],
+          [
+            127.1230496,
+            35.847309
+          ],
+          [
+            127.1232473,
+            35.8472661
+          ],
+          [
+            127.1234811,
+            35.8473188
+          ],
+          [
+            127.1235908,
+            35.8474687
+          ],
+          [
+            127.1235657,
+            35.8474825
+          ],
+          [
+            127.1235568,
+            35.8475145
+          ],
+          [
+            127.1235593,
+            35.8475454
+          ],
+          [
+            127.1235685,
+            35.847571
+          ],
+          [
+            127.1235842,
+            35.8475961
+          ],
+          [
+            127.1236142,
+            35.8476146
+          ],
+          [
+            127.1236538,
+            35.8476303
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/470940552",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "concrete"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1242109,
+            35.8497392
+          ],
+          [
+            127.1243988,
+            35.8497826
+          ],
+          [
+            127.1246448,
+            35.8498081
+          ],
+          [
+            127.1248588,
+            35.8498154
+          ],
+          [
+            127.1250665,
+            35.8498058
+          ],
+          [
+            127.125196,
+            35.8498255
+          ],
+          [
+            127.1252185,
+            35.8498289
+          ],
+          [
+            127.1253282,
+            35.8498489
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/470940553",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1212558,
+            35.8485325
+          ],
+          [
+            127.1210736,
+            35.8486087
+          ],
+          [
+            127.1209765,
+            35.8485721
+          ],
+          [
+            127.1209207,
+            35.848513
+          ],
+          [
+            127.1208885,
+            35.8485079
+          ],
+          [
+            127.1207621,
+            35.848477
+          ],
+          [
+            127.1206015,
+            35.8484376
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/470940556",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "paving_stones"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1217581,
+            35.8472271
+          ],
+          [
+            127.1215797,
+            35.847219
+          ],
+          [
+            127.1213159,
+            35.847207
+          ],
+          [
+            127.1212427,
+            35.8472036
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/470940564",
+      "properties": {
+        "category": "building",
+        "name": "전주시민예술회관",
+        "highway": null,
+        "building": "yes",
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              127.121708,
+              35.8469435
+            ],
+            [
+              127.1217029,
+              35.8468558
+            ],
+            [
+              127.1217833,
+              35.8468457
+            ],
+            [
+              127.1218942,
+              35.8468302
+            ],
+            [
+              127.1220343,
+              35.8468204
+            ],
+            [
+              127.1220321,
+              35.8468513
+            ],
+            [
+              127.1220929,
+              35.846849
+            ],
+            [
+              127.1220908,
+              35.8469018
+            ],
+            [
+              127.1220378,
+              35.8469037
+            ],
+            [
+              127.1219926,
+              35.8469068
+            ],
+            [
+              127.1219613,
+              35.8469212
+            ],
+            [
+              127.1219173,
+              35.8469342
+            ],
+            [
+              127.1218675,
+              35.846934
+            ],
+            [
+              127.1218052,
+              35.846926
+            ],
+            [
+              127.121708,
+              35.8469435
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/470940565",
+      "properties": {
+        "category": "building",
+        "name": "덕진공원 관리사무소",
+        "highway": null,
+        "building": "yes",
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              127.1210549,
+              35.8473927
+            ],
+            [
+              127.1210714,
+              35.8472813
+            ],
+            [
+              127.1211848,
+              35.8472923
+            ],
+            [
+              127.1211683,
+              35.8474038
+            ],
+            [
+              127.1210549,
+              35.8473927
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/471381475",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1224372,
+            35.8502012
+          ],
+          [
+            127.1222679,
+            35.8502864
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/471381476",
+      "properties": {
+        "category": "park",
+        "name": "덕진공원",
+        "highway": null,
+        "building": null,
+        "leisure": "park",
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              127.1230743,
+              35.8502291
+            ],
+            [
+              127.1234423,
+              35.8502251
+            ],
+            [
+              127.1237913,
+              35.8501594
+            ],
+            [
+              127.1240521,
+              35.850101
+            ],
+            [
+              127.1242698,
+              35.8500571
+            ],
+            [
+              127.1245204,
+              35.8500045
+            ],
+            [
+              127.1252307,
+              35.850011
+            ],
+            [
+              127.1253149,
+              35.8499973
+            ],
+            [
+              127.1253637,
+              35.849856
+            ],
+            [
+              127.1257773,
+              35.8482466
+            ],
+            [
+              127.1257733,
+              35.8481575
+            ],
+            [
+              127.1257306,
+              35.8480922
+            ],
+            [
+              127.1256611,
+              35.8480242
+            ],
+            [
+              127.1255578,
+              35.8479671
+            ],
+            [
+              127.1243484,
+              35.8478496
+            ],
+            [
+              127.1241494,
+              35.8477605
+            ],
+            [
+              127.1240258,
+              35.8476606
+            ],
+            [
+              127.1239509,
+              35.847542
+            ],
+            [
+              127.1239278,
+              35.8474145
+            ],
+            [
+              127.1238997,
+              35.8472677
+            ],
+            [
+              127.1238459,
+              35.8471761
+            ],
+            [
+              127.123786,
+              35.8471185
+            ],
+            [
+              127.1236524,
+              35.8470636
+            ],
+            [
+              127.123482,
+              35.8470457
+            ],
+            [
+              127.1229051,
+              35.8470958
+            ],
+            [
+              127.122798,
+              35.8470851
+            ],
+            [
+              127.1226894,
+              35.8470439
+            ],
+            [
+              127.1223832,
+              35.8468594
+            ],
+            [
+              127.1222538,
+              35.8468162
+            ],
+            [
+              127.1220651,
+              35.8467878
+            ],
+            [
+              127.1218283,
+              35.8468029
+            ],
+            [
+              127.1216604,
+              35.8468325
+            ],
+            [
+              127.1214265,
+              35.8469181
+            ],
+            [
+              127.12118,
+              35.8470521
+            ],
+            [
+              127.1211124,
+              35.8471223
+            ],
+            [
+              127.1209761,
+              35.8474353
+            ],
+            [
+              127.1207855,
+              35.847918
+            ],
+            [
+              127.1206966,
+              35.8480116
+            ],
+            [
+              127.1206822,
+              35.8481426
+            ],
+            [
+              127.1206449,
+              35.8482634
+            ],
+            [
+              127.120565,
+              35.8484039
+            ],
+            [
+              127.1204486,
+              35.8485517
+            ],
+            [
+              127.1203617,
+              35.8486747
+            ],
+            [
+              127.1203039,
+              35.8488345
+            ],
+            [
+              127.1202935,
+              35.8489785
+            ],
+            [
+              127.1203014,
+              35.8491083
+            ],
+            [
+              127.1203387,
+              35.8492837
+            ],
+            [
+              127.1203973,
+              35.849429
+            ],
+            [
+              127.1204715,
+              35.849556
+            ],
+            [
+              127.1205753,
+              35.849651
+            ],
+            [
+              127.1206653,
+              35.8497125
+            ],
+            [
+              127.1207929,
+              35.8497828
+            ],
+            [
+              127.1209046,
+              35.8498403
+            ],
+            [
+              127.1209922,
+              35.8498938
+            ],
+            [
+              127.1210655,
+              35.8499589
+            ],
+            [
+              127.1211427,
+              35.8500833
+            ],
+            [
+              127.1211507,
+              35.8500915
+            ],
+            [
+              127.1212936,
+              35.8502376
+            ],
+            [
+              127.1213967,
+              35.8503003
+            ],
+            [
+              127.1215675,
+              35.8503554
+            ],
+            [
+              127.1217056,
+              35.8503606
+            ],
+            [
+              127.1220594,
+              35.8503448
+            ],
+            [
+              127.1220842,
+              35.8502776
+            ],
+            [
+              127.1230743,
+              35.8502291
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/471478385",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1254284,
+            35.849978
+          ],
+          [
+            127.1253485,
+            35.8499777
+          ],
+          [
+            127.125297,
+            35.8499775
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/471478388",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "paved"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1242358,
+            35.8500547
+          ],
+          [
+            127.1241915,
+            35.849953
+          ],
+          [
+            127.1241061,
+            35.8499094
+          ],
+          [
+            127.1240243,
+            35.8498522
+          ],
+          [
+            127.1239786,
+            35.8498575
+          ],
+          [
+            127.123957,
+            35.8498324
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/471478389",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.125297,
+            35.8499775
+          ],
+          [
+            127.1253282,
+            35.8498489
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/471478390",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.125282,
+            35.848146
+          ],
+          [
+            127.1254235,
+            35.8480403
+          ],
+          [
+            127.1255578,
+            35.8479671
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/471482889",
+      "properties": {
+        "category": "path",
+        "name": "창포길",
+        "highway": "pedestrian",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1217912,
+            35.850325
+          ],
+          [
+            127.1218623,
+            35.8503193
+          ],
+          [
+            127.1220945,
+            35.8503009
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/472050414",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1209782,
+            35.8477709
+          ],
+          [
+            127.1209728,
+            35.8478396
+          ],
+          [
+            127.120971,
+            35.8478625
+          ],
+          [
+            127.1209686,
+            35.8479245
+          ],
+          [
+            127.1209575,
+            35.8482123
+          ],
+          [
+            127.1209569,
+            35.8482283
+          ],
+          [
+            127.1209206,
+            35.8483768
+          ],
+          [
+            127.1208885,
+            35.8485079
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/472050418",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              127.1217865,
+              35.8471884
+            ],
+            [
+              127.1218101,
+              35.847176
+            ],
+            [
+              127.1218373,
+              35.84717
+            ],
+            [
+              127.121868,
+              35.8471715
+            ],
+            [
+              127.1219193,
+              35.8471977
+            ],
+            [
+              127.1219341,
+              35.8472195
+            ],
+            [
+              127.1219392,
+              35.8472441
+            ],
+            [
+              127.1219339,
+              35.8472686
+            ],
+            [
+              127.121896,
+              35.847307
+            ],
+            [
+              127.1218676,
+              35.8473164
+            ],
+            [
+              127.1218369,
+              35.8473178
+            ],
+            [
+              127.1218074,
+              35.8473108
+            ],
+            [
+              127.1217647,
+              35.847276
+            ],
+            [
+              127.1217563,
+              35.847252
+            ],
+            [
+              127.1217581,
+              35.8472271
+            ],
+            [
+              127.1217865,
+              35.8471884
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/472050423",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1220645,
+            35.8481638
+          ],
+          [
+            127.1221157,
+            35.8482131
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/472050433",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "paving_stones"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.123992,
+            35.8498273
+          ],
+          [
+            127.1241796,
+            35.849762
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/472050442",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "paving_stones"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1234234,
+            35.8488119
+          ],
+          [
+            127.1233383,
+            35.8487162
+          ],
+          [
+            127.1232583,
+            35.8487594
+          ],
+          [
+            127.1232002,
+            35.8486877
+          ],
+          [
+            127.1231252,
+            35.8487256
+          ],
+          [
+            127.1230079,
+            35.8485831
+          ],
+          [
+            127.1227464,
+            35.8482788
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/472050450",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "concrete"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1249278,
+            35.8493134
+          ],
+          [
+            127.125027,
+            35.8493321
+          ],
+          [
+            127.1251537,
+            35.8493382
+          ],
+          [
+            127.1251975,
+            35.8493056
+          ],
+          [
+            127.1251963,
+            35.8492375
+          ],
+          [
+            127.1251847,
+            35.8491665
+          ],
+          [
+            127.1252057,
+            35.8491532
+          ],
+          [
+            127.1252162,
+            35.8490359
+          ],
+          [
+            127.1252637,
+            35.8490272
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/472057135",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1218614,
+            35.8469642
+          ],
+          [
+            127.1217091,
+            35.8469745
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/472057136",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1235908,
+            35.8474687
+          ],
+          [
+            127.1236503,
+            35.8474506
+          ],
+          [
+            127.1236541,
+            35.8474558
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/472057137",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1236541,
+            35.8474558
+          ],
+          [
+            127.1236691,
+            35.8473021
+          ],
+          [
+            127.1236396,
+            35.8472661
+          ],
+          [
+            127.1235773,
+            35.84719
+          ],
+          [
+            127.1234992,
+            35.8471492
+          ],
+          [
+            127.1233889,
+            35.8471431
+          ],
+          [
+            127.12309,
+            35.8471261
+          ],
+          [
+            127.1228945,
+            35.8471602
+          ],
+          [
+            127.1227435,
+            35.8472276
+          ],
+          [
+            127.1228105,
+            35.8474365
+          ],
+          [
+            127.122519,
+            35.8477401
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/472057138",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1236541,
+            35.8474558
+          ],
+          [
+            127.123693,
+            35.8474622
+          ],
+          [
+            127.1237276,
+            35.8474869
+          ],
+          [
+            127.123753,
+            35.8475264
+          ],
+          [
+            127.1237546,
+            35.8475695
+          ],
+          [
+            127.1237278,
+            35.8476126
+          ],
+          [
+            127.1237215,
+            35.8476138
+          ],
+          [
+            127.1236869,
+            35.8476286
+          ],
+          [
+            127.1236538,
+            35.8476303
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/472636009",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.120826,
+            35.8499238
+          ],
+          [
+            127.1210656,
+            35.8499379
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/472870984",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "wood"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1251915,
+            35.8489722
+          ],
+          [
+            127.1250873,
+            35.8490483
+          ],
+          [
+            127.12498,
+            35.84907
+          ],
+          [
+            127.1248633,
+            35.849068
+          ],
+          [
+            127.124772,
+            35.8490334
+          ],
+          [
+            127.1247168,
+            35.8489832
+          ],
+          [
+            127.1246439,
+            35.8489128
+          ],
+          [
+            127.1246242,
+            35.848883
+          ],
+          [
+            127.1246206,
+            35.8488237
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/472870986",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1246195,
+            35.8481105
+          ],
+          [
+            127.1246063,
+            35.8480572
+          ],
+          [
+            127.1245878,
+            35.8480097
+          ],
+          [
+            127.1244497,
+            35.8479718
+          ],
+          [
+            127.1242479,
+            35.8479374
+          ],
+          [
+            127.1240641,
+            35.8478546
+          ],
+          [
+            127.1239788,
+            35.847821
+          ],
+          [
+            127.123857,
+            35.847789
+          ],
+          [
+            127.1237812,
+            35.8476991
+          ],
+          [
+            127.1237278,
+            35.8476126
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/847393873",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "paving_stones"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.123957,
+            35.8498324
+          ],
+          [
+            127.123992,
+            35.8498273
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/876120993",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1220204,
+            35.8481277
+          ],
+          [
+            127.1220645,
+            35.8481638
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1074389623",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "paving_stones"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1239527,
+            35.8494443
+          ],
+          [
+            127.1240647,
+            35.8493835
+          ],
+          [
+            127.123873,
+            35.8491611
+          ],
+          [
+            127.1237659,
+            35.8492226
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1367280760",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "paving_stones"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1230079,
+            35.8485831
+          ],
+          [
+            127.1229643,
+            35.8486101
+          ],
+          [
+            127.1228237,
+            35.8486869
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1367280761",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "paving_stones"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1241865,
+            35.849715
+          ],
+          [
+            127.1239527,
+            35.8494443
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1367280764",
+      "properties": {
+        "category": "building",
+        "name": "연화정 도서관",
+        "highway": null,
+        "building": "yes",
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              127.1230811,
+              35.8490046
+            ],
+            [
+              127.1232078,
+              35.8489377
+            ],
+            [
+              127.1233393,
+              35.8491012
+            ],
+            [
+              127.1235108,
+              35.8490105
+            ],
+            [
+              127.1235766,
+              35.8490922
+            ],
+            [
+              127.1232784,
+              35.8492498
+            ],
+            [
+              127.1230811,
+              35.8490046
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1367280765",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "paving_stones"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1236461,
+            35.8490789
+          ],
+          [
+            127.1235571,
+            35.8489722
+          ],
+          [
+            127.1234415,
+            35.8488336
+          ],
+          [
+            127.1234234,
+            35.8488119
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1367280768",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "paving_stones"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1237659,
+            35.8492226
+          ],
+          [
+            127.1236461,
+            35.8490789
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1367280769",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "paving_stones"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1235571,
+            35.8489722
+          ],
+          [
+            127.1233464,
+            35.8490803
+          ],
+          [
+            127.1233084,
+            35.8490333
+          ],
+          [
+            127.1232324,
+            35.848939
+          ],
+          [
+            127.1234415,
+            35.8488336
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1367280770",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "paving_stones"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1233084,
+            35.8490333
+          ],
+          [
+            127.1231266,
+            35.8491239
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1367280797",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.125297,
+            35.8499775
+          ],
+          [
+            127.124486,
+            35.8499763
+          ],
+          [
+            127.1242358,
+            35.8500547
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1367280798",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "service",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1231668,
+            35.8503418
+          ],
+          [
+            127.1231602,
+            35.8502688
+          ],
+          [
+            127.123187,
+            35.8501905
+          ],
+          [
+            127.1232514,
+            35.8501666
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1367280799",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "service",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "grass_paver"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1232514,
+            35.8501666
+          ],
+          [
+            127.1233774,
+            35.8501318
+          ],
+          [
+            127.1233573,
+            35.8500514
+          ],
+          [
+            127.1235979,
+            35.8499834
+          ],
+          [
+            127.1239032,
+            35.849897
+          ],
+          [
+            127.1239447,
+            35.8500036
+          ],
+          [
+            127.1233895,
+            35.8501568
+          ],
+          [
+            127.1233774,
+            35.8501318
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1367280800",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "wood"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1231602,
+            35.8502688
+          ],
+          [
+            127.1232111,
+            35.8502862
+          ],
+          [
+            127.1234432,
+            35.8502492
+          ],
+          [
+            127.1242358,
+            35.8500547
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1367280812",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1229138,
+            35.8500297
+          ],
+          [
+            127.1229866,
+            35.8501136
+          ],
+          [
+            127.1228994,
+            35.850194
+          ],
+          [
+            127.1228523,
+            35.8502669
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1367280813",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1229866,
+            35.8501136
+          ],
+          [
+            127.1231221,
+            35.8501092
+          ],
+          [
+            127.1231422,
+            35.8501603
+          ],
+          [
+            127.123187,
+            35.8501905
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1367280814",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1235979,
+            35.8499834
+          ],
+          [
+            127.1235484,
+            35.8498441
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1367280815",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "paving_stones"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1239032,
+            35.849897
+          ],
+          [
+            127.123957,
+            35.8498324
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1367280816",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "paving_stones"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1212427,
+            35.8472036
+          ],
+          [
+            127.1210038,
+            35.8471995
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1367280818",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1221978,
+            35.8469895
+          ],
+          [
+            127.1223042,
+            35.8470569
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1367280822",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1238289,
+            35.847138
+          ],
+          [
+            127.1236396,
+            35.8472661
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1367280826",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1253282,
+            35.8498489
+          ],
+          [
+            127.1253507,
+            35.8498232
+          ],
+          [
+            127.1254599,
+            35.8493988
+          ],
+          [
+            127.1254849,
+            35.8493013
+          ],
+          [
+            127.1254905,
+            35.8492796
+          ],
+          [
+            127.1257347,
+            35.8482956
+          ],
+          [
+            127.1257489,
+            35.8481894
+          ],
+          [
+            127.1256993,
+            35.8480847
+          ],
+          [
+            127.1256073,
+            35.8479857
+          ],
+          [
+            127.1255578,
+            35.8479671
+          ],
+          [
+            127.1255348,
+            35.8479585
+          ],
+          [
+            127.1254023,
+            35.8479444
+          ],
+          [
+            127.1245526,
+            35.8478538
+          ],
+          [
+            127.1243456,
+            35.8478337
+          ],
+          [
+            127.1242353,
+            35.8478053
+          ],
+          [
+            127.1240889,
+            35.8477296
+          ],
+          [
+            127.1239751,
+            35.8475977
+          ],
+          [
+            127.1239222,
+            35.8474519
+          ],
+          [
+            127.1238816,
+            35.8472089
+          ],
+          [
+            127.1238289,
+            35.847138
+          ],
+          [
+            127.1237891,
+            35.8471043
+          ],
+          [
+            127.1236844,
+            35.8470573
+          ],
+          [
+            127.1235218,
+            35.8470178
+          ],
+          [
+            127.1232758,
+            35.8470342
+          ],
+          [
+            127.1231012,
+            35.8470511
+          ],
+          [
+            127.1228581,
+            35.8470746
+          ],
+          [
+            127.1227656,
+            35.847054
+          ],
+          [
+            127.122666,
+            35.8470178
+          ],
+          [
+            127.122621,
+            35.8469887
+          ],
+          [
+            127.1224262,
+            35.8468629
+          ],
+          [
+            127.1223469,
+            35.8468159
+          ],
+          [
+            127.1222361,
+            35.8467788
+          ],
+          [
+            127.1220999,
+            35.8467714
+          ],
+          [
+            127.1218682,
+            35.8467657
+          ],
+          [
+            127.1218227,
+            35.8467722
+          ],
+          [
+            127.1216842,
+            35.846792
+          ],
+          [
+            127.1214545,
+            35.8468719
+          ],
+          [
+            127.1212644,
+            35.846956
+          ],
+          [
+            127.12111,
+            35.8470482
+          ],
+          [
+            127.1210297,
+            35.8471438
+          ],
+          [
+            127.1210038,
+            35.8471995
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1367280854",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "wood"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.12466,
+            35.8487031
+          ],
+          [
+            127.1247418,
+            35.8486357
+          ],
+          [
+            127.1248577,
+            35.8485424
+          ],
+          [
+            127.1248976,
+            35.8484639
+          ],
+          [
+            127.1248907,
+            35.8483874
+          ],
+          [
+            127.1248589,
+            35.8483089
+          ],
+          [
+            127.1247766,
+            35.8482347
+          ],
+          [
+            127.12464,
+            35.8481992
+          ],
+          [
+            127.1246195,
+            35.8481105
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1367280855",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "paving_stones"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              127.1245347,
+              35.8487523
+            ],
+            [
+              127.1245371,
+              35.8487748
+            ],
+            [
+              127.1245486,
+              35.8487952
+            ],
+            [
+              127.124568,
+              35.8488113
+            ],
+            [
+              127.124593,
+              35.8488212
+            ],
+            [
+              127.1246206,
+              35.8488237
+            ],
+            [
+              127.1246452,
+              35.8488192
+            ],
+            [
+              127.124667,
+              35.8488089
+            ],
+            [
+              127.1246837,
+              35.8487936
+            ],
+            [
+              127.1246939,
+              35.8487749
+            ],
+            [
+              127.1246965,
+              35.8487545
+            ],
+            [
+              127.1246913,
+              35.8487345
+            ],
+            [
+              127.1246787,
+              35.8487168
+            ],
+            [
+              127.12466,
+              35.8487031
+            ],
+            [
+              127.1246345,
+              35.8486941
+            ],
+            [
+              127.1246068,
+              35.8486927
+            ],
+            [
+              127.1245801,
+              35.8486989
+            ],
+            [
+              127.1245576,
+              35.848712
+            ],
+            [
+              127.1245419,
+              35.8487306
+            ],
+            [
+              127.1245347,
+              35.8487523
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1367280856",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "wood"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1245576,
+            35.848712
+          ],
+          [
+            127.1245108,
+            35.8486559
+          ],
+          [
+            127.1244375,
+            35.8486086
+          ],
+          [
+            127.1243174,
+            35.8485965
+          ],
+          [
+            127.1241023,
+            35.8486303
+          ],
+          [
+            127.1239272,
+            35.848683
+          ],
+          [
+            127.1236738,
+            35.8486343
+          ],
+          [
+            127.1235271,
+            35.8486235
+          ],
+          [
+            127.123407,
+            35.8485884
+          ],
+          [
+            127.1232953,
+            35.8484829
+          ],
+          [
+            127.1232453,
+            35.8483478
+          ],
+          [
+            127.1231919,
+            35.848164
+          ],
+          [
+            127.1229485,
+            35.8481369
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1367280857",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "paving_stones"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1228211,
+            35.8481093
+          ],
+          [
+            127.1225584,
+            35.8477858
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1367280858",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "paving_stones"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1227464,
+            35.8482788
+          ],
+          [
+            127.1227163,
+            35.8482441
+          ],
+          [
+            127.122859,
+            35.8481593
+          ],
+          [
+            127.1228211,
+            35.8481093
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1367280859",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "paving_stones"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.122859,
+            35.8481593
+          ],
+          [
+            127.1229051,
+            35.8481342
+          ],
+          [
+            127.1229485,
+            35.8481369
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1379231543",
+      "properties": {
+        "category": "building",
+        "name": "연지정",
+        "highway": null,
+        "building": "yes",
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              127.124574,
+              35.8487696
+            ],
+            [
+              127.1245919,
+              35.8487313
+            ],
+            [
+              127.1246396,
+              35.848746
+            ],
+            [
+              127.1246216,
+              35.8487843
+            ],
+            [
+              127.124574,
+              35.8487696
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1379232535",
+      "properties": {
+        "category": "building",
+        "name": null,
+        "highway": null,
+        "building": "roof",
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              127.123419,
+              35.848838
+            ],
+            [
+              127.1234056,
+              35.8488206
+            ],
+            [
+              127.1234045,
+              35.8488191
+            ],
+            [
+              127.1234415,
+              35.8488005
+            ],
+            [
+              127.1234559,
+              35.8488193
+            ],
+            [
+              127.1234545,
+              35.84882
+            ],
+            [
+              127.123419,
+              35.848838
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1379232536",
+      "properties": {
+        "category": "building",
+        "name": null,
+        "highway": null,
+        "building": "roof",
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              127.123624,
+              35.8490872
+            ],
+            [
+              127.1236106,
+              35.8490698
+            ],
+            [
+              127.1236095,
+              35.8490684
+            ],
+            [
+              127.1236465,
+              35.8490498
+            ],
+            [
+              127.1236609,
+              35.8490686
+            ],
+            [
+              127.1236596,
+              35.8490693
+            ],
+            [
+              127.123624,
+              35.8490872
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1420672007",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": "concrete"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.125276,
+            35.8489688
+          ],
+          [
+            127.1251915,
+            35.8489722
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1481285434",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.122519,
+            35.8477401
+          ],
+          [
+            127.1218454,
+            35.847763
+          ],
+          [
+            127.1217615,
+            35.8477637
+          ],
+          [
+            127.1216656,
+            35.8477646
+          ],
+          [
+            127.1214204,
+            35.8477669
+          ],
+          [
+            127.1211092,
+            35.8477698
+          ],
+          [
+            127.1209782,
+            35.8477709
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1481285435",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1223042,
+            35.8470569
+          ],
+          [
+            127.1222447,
+            35.8472626
+          ],
+          [
+            127.1222284,
+            35.8473188
+          ],
+          [
+            127.122263,
+            35.8474466
+          ],
+          [
+            127.122519,
+            35.8477401
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1481285436",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1222235,
+            35.8479768
+          ],
+          [
+            127.1220977,
+            35.8478412
+          ],
+          [
+            127.1218454,
+            35.847763
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1481285437",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1217615,
+            35.8477637
+          ],
+          [
+            127.1219669,
+            35.8477068
+          ],
+          [
+            127.1221771,
+            35.8476065
+          ],
+          [
+            127.122263,
+            35.8474466
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1481285438",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1219392,
+            35.8472441
+          ],
+          [
+            127.1222447,
+            35.8472626
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1481285439",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1213159,
+            35.847207
+          ],
+          [
+            127.1212851,
+            35.8474248
+          ],
+          [
+            127.1213589,
+            35.8475312
+          ],
+          [
+            127.1214929,
+            35.8476633
+          ],
+          [
+            127.1217615,
+            35.8477637
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1481285440",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1209782,
+            35.8477709
+          ],
+          [
+            127.1207302,
+            35.8477732
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1481285441",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              127.1213829,
+              35.8478455
+            ],
+            [
+              127.1213423,
+              35.8478727
+            ],
+            [
+              127.1212928,
+              35.8478874
+            ],
+            [
+              127.1212401,
+              35.8478879
+            ],
+            [
+              127.1211902,
+              35.8478741
+            ],
+            [
+              127.1211489,
+              35.8478477
+            ],
+            [
+              127.1211208,
+              35.8478115
+            ],
+            [
+              127.1211092,
+              35.8477698
+            ],
+            [
+              127.1211146,
+              35.8477295
+            ],
+            [
+              127.1211355,
+              35.8476927
+            ],
+            [
+              127.1211697,
+              35.8476632
+            ],
+            [
+              127.1212137,
+              35.847644
+            ],
+            [
+              127.1212629,
+              35.847637
+            ],
+            [
+              127.1213124,
+              35.847643
+            ],
+            [
+              127.1213569,
+              35.8476615
+            ],
+            [
+              127.1213919,
+              35.8476904
+            ],
+            [
+              127.1214138,
+              35.8477268
+            ],
+            [
+              127.1214204,
+              35.8477669
+            ],
+            [
+              127.12141,
+              35.8478088
+            ],
+            [
+              127.1213829,
+              35.8478455
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1481285442",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1214056,
+            35.8484492
+          ],
+          [
+            127.1212781,
+            35.8483163
+          ],
+          [
+            127.1212431,
+            35.8482141
+          ],
+          [
+            127.1212664,
+            35.8480608
+          ],
+          [
+            127.1213878,
+            35.8479264
+          ],
+          [
+            127.1215443,
+            35.8478109
+          ],
+          [
+            127.1216656,
+            35.8477646
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1481285443",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1206911,
+            35.8478582
+          ],
+          [
+            127.1209686,
+            35.8479245
+          ],
+          [
+            127.121187,
+            35.8479775
+          ],
+          [
+            127.1212664,
+            35.8480608
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1481285444",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1212431,
+            35.8482141
+          ],
+          [
+            127.1211567,
+            35.8483447
+          ],
+          [
+            127.1210493,
+            35.8483788
+          ],
+          [
+            127.1209206,
+            35.8483768
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1481285445",
+      "properties": {
+        "category": "building",
+        "name": null,
+        "highway": null,
+        "building": "yes",
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              127.1216692,
+              35.8483615
+            ],
+            [
+              127.121759,
+              35.8482983
+            ],
+            [
+              127.1218189,
+              35.8483542
+            ],
+            [
+              127.121729,
+              35.8484174
+            ],
+            [
+              127.1216692,
+              35.8483615
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1481285446",
+      "properties": {
+        "category": "building",
+        "name": null,
+        "highway": null,
+        "building": "yes",
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              127.1208238,
+              35.8479589
+            ],
+            [
+              127.1209416,
+              35.847972
+            ],
+            [
+              127.1209292,
+              35.8480453
+            ],
+            [
+              127.1208114,
+              35.8480322
+            ],
+            [
+              127.1208238,
+              35.8479589
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1481285447",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1209206,
+            35.8483768
+          ],
+          [
+            127.1208019,
+            35.8483481
+          ],
+          [
+            127.1206506,
+            35.8483115
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1481285448",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1209575,
+            35.8482123
+          ],
+          [
+            127.1208438,
+            35.848185
+          ],
+          [
+            127.1207043,
+            35.8481514
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1481285449",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1207621,
+            35.848477
+          ],
+          [
+            127.1208019,
+            35.8483481
+          ],
+          [
+            127.1208438,
+            35.848185
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1481285450",
+      "properties": {
+        "category": "building",
+        "name": null,
+        "highway": null,
+        "building": "yes",
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              127.1210469,
+              35.8471504
+            ],
+            [
+              127.1211224,
+              35.8471527
+            ],
+            [
+              127.1211177,
+              35.8472557
+            ],
+            [
+              127.1210421,
+              35.8472534
+            ],
+            [
+              127.1210469,
+              35.8471504
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1481285451",
+      "properties": {
+        "category": "building",
+        "name": null,
+        "highway": null,
+        "building": "yes",
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              127.1219015,
+              35.8480269
+            ],
+            [
+              127.1219913,
+              35.8479637
+            ],
+            [
+              127.1220511,
+              35.8480196
+            ],
+            [
+              127.1219613,
+              35.8480828
+            ],
+            [
+              127.1219015,
+              35.8480269
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1481285452",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1215797,
+            35.847219
+          ],
+          [
+            127.1215941,
+            35.8469885
+          ],
+          [
+            127.1217091,
+            35.8469745
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1541330236",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1253268,
+            35.8492727
+          ],
+          [
+            127.1254849,
+            35.8493013
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1541330237",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1255621,
+            35.8494214
+          ],
+          [
+            127.125498,
+            35.8494072
+          ],
+          [
+            127.1254599,
+            35.8493988
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "way/1557353109",
+      "properties": {
+        "category": "path",
+        "name": null,
+        "highway": "footway",
+        "building": null,
+        "leisure": null,
+        "natural": null,
+        "water": null,
+        "surface": null
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            127.1198076,
+            35.8494977
+          ],
+          [
+            127.1203243,
+            35.8495924
+          ],
+          [
+            127.1203891,
+            35.8496027
+          ],
+          [
+            127.1205884,
+            35.8496344
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "relation/6955387",
+      "properties": {
+        "category": "water",
+        "name": "덕진호수",
+        "highway": null,
+        "building": null,
+        "leisure": null,
+        "natural": "water",
+        "water": "lake",
+        "surface": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              127.1246246,
+              35.8481317
+            ],
+            [
+              127.1245971,
+              35.848123
+            ],
+            [
+              127.1245703,
+              35.8481078
+            ],
+            [
+              127.1245421,
+              35.8480898
+            ],
+            [
+              127.1244624,
+              35.8480757
+            ],
+            [
+              127.1243396,
+              35.8480371
+            ],
+            [
+              127.1241646,
+              35.8479893
+            ],
+            [
+              127.1240417,
+              35.8479315
+            ],
+            [
+              127.1238958,
+              35.8478828
+            ],
+            [
+              127.12381,
+              35.847841
+            ],
+            [
+              127.1237413,
+              35.8478062
+            ],
+            [
+              127.1236555,
+              35.8477506
+            ],
+            [
+              127.1236126,
+              35.8476601
+            ],
+            [
+              127.1235353,
+              35.8475836
+            ],
+            [
+              127.1235353,
+              35.847514
+            ],
+            [
+              127.1235439,
+              35.8474584
+            ],
+            [
+              127.1234511,
+              35.8473503
+            ],
+            [
+              127.1232864,
+              35.8473309
+            ],
+            [
+              127.1230664,
+              35.8473787
+            ],
+            [
+              127.1229772,
+              35.8474311
+            ],
+            [
+              127.1229094,
+              35.8474731
+            ],
+            [
+              127.1227999,
+              35.8475565
+            ],
+            [
+              127.1226441,
+              35.8476906
+            ],
+            [
+              127.1225975,
+              35.8477454
+            ],
+            [
+              127.1225212,
+              35.8478083
+            ],
+            [
+              127.1220495,
+              35.8482065
+            ],
+            [
+              127.121924,
+              35.8483078
+            ],
+            [
+              127.1218937,
+              35.8483468
+            ],
+            [
+              127.1217987,
+              35.8484158
+            ],
+            [
+              127.1217151,
+              35.8484611
+            ],
+            [
+              127.1215609,
+              35.8485013
+            ],
+            [
+              127.1214335,
+              35.8485306
+            ],
+            [
+              127.1213061,
+              35.8485622
+            ],
+            [
+              127.1211867,
+              35.8485948
+            ],
+            [
+              127.121107,
+              35.8486155
+            ],
+            [
+              127.1210405,
+              35.848648
+            ],
+            [
+              127.1209976,
+              35.848648
+            ],
+            [
+              127.1209587,
+              35.848623
+            ],
+            [
+              127.1209145,
+              35.848573
+            ],
+            [
+              127.1208622,
+              35.848548
+            ],
+            [
+              127.120783,
+              35.8485295
+            ],
+            [
+              127.1207079,
+              35.8485437
+            ],
+            [
+              127.1205872,
+              35.8486241
+            ],
+            [
+              127.1204907,
+              35.8487415
+            ],
+            [
+              127.1204531,
+              35.8489198
+            ],
+            [
+              127.1205001,
+              35.8492568
+            ],
+            [
+              127.1205644,
+              35.8494416
+            ],
+            [
+              127.1206261,
+              35.8495242
+            ],
+            [
+              127.1207669,
+              35.8496177
+            ],
+            [
+              127.1209815,
+              35.8496981
+            ],
+            [
+              127.121117,
+              35.8497644
+            ],
+            [
+              127.1212015,
+              35.8498449
+            ],
+            [
+              127.1212645,
+              35.8499623
+            ],
+            [
+              127.121353,
+              35.8500829
+            ],
+            [
+              127.1214482,
+              35.8501851
+            ],
+            [
+              127.1215193,
+              35.8502145
+            ],
+            [
+              127.1216092,
+              35.8502449
+            ],
+            [
+              127.1218079,
+              35.8502513
+            ],
+            [
+              127.1218086,
+              35.8503645
+            ],
+            [
+              127.1219044,
+              35.8503697
+            ],
+            [
+              127.122023,
+              35.8503818
+            ],
+            [
+              127.1220758,
+              35.8502002
+            ],
+            [
+              127.1220923,
+              35.8501073
+            ],
+            [
+              127.1222671,
+              35.8500872
+            ],
+            [
+              127.1223841,
+              35.8500131
+            ],
+            [
+              127.1225047,
+              35.8499397
+            ],
+            [
+              127.1226447,
+              35.8499281
+            ],
+            [
+              127.1227337,
+              35.8500216
+            ],
+            [
+              127.1229172,
+              35.8499459
+            ],
+            [
+              127.1232093,
+              35.849824
+            ],
+            [
+              127.1232454,
+              35.8498697
+            ],
+            [
+              127.1233803,
+              35.8498259
+            ],
+            [
+              127.1234994,
+              35.8497969
+            ],
+            [
+              127.123618,
+              35.849786
+            ],
+            [
+              127.1237333,
+              35.849758
+            ],
+            [
+              127.1238497,
+              35.8497333
+            ],
+            [
+              127.1239337,
+              35.849754
+            ],
+            [
+              127.1240703,
+              35.8498371
+            ],
+            [
+              127.1241452,
+              35.8498666
+            ],
+            [
+              127.1242546,
+              35.8498948
+            ],
+            [
+              127.1243903,
+              35.8499186
+            ],
+            [
+              127.1245248,
+              35.8499319
+            ],
+            [
+              127.1246977,
+              35.8499409
+            ],
+            [
+              127.1249394,
+              35.8499368
+            ],
+            [
+              127.1251936,
+              35.8499371
+            ],
+            [
+              127.1252716,
+              35.8499282
+            ],
+            [
+              127.1252721,
+              35.8498843
+            ],
+            [
+              127.1252018,
+              35.8498703
+            ],
+            [
+              127.124936,
+              35.8498655
+            ],
+            [
+              127.1246976,
+              35.8498648
+            ],
+            [
+              127.1245165,
+              35.8498526
+            ],
+            [
+              127.1243401,
+              35.8498278
+            ],
+            [
+              127.1242323,
+              35.8497972
+            ],
+            [
+              127.1241646,
+              35.8497166
+            ],
+            [
+              127.1241879,
+              35.8496956
+            ],
+            [
+              127.1242117,
+              35.8496668
+            ],
+            [
+              127.1242338,
+              35.8495908
+            ],
+            [
+              127.1242436,
+              35.8495253
+            ],
+            [
+              127.1242429,
+              35.849445
+            ],
+            [
+              127.1242723,
+              35.8493555
+            ],
+            [
+              127.1243477,
+              35.8492709
+            ],
+            [
+              127.1244435,
+              35.8492383
+            ],
+            [
+              127.1245582,
+              35.8492274
+            ],
+            [
+              127.1246883,
+              35.8492296
+            ],
+            [
+              127.1247835,
+              35.8492372
+            ],
+            [
+              127.1248546,
+              35.8492459
+            ],
+            [
+              127.1249056,
+              35.8492644
+            ],
+            [
+              127.1249713,
+              35.849284
+            ],
+            [
+              127.1250384,
+              35.8492905
+            ],
+            [
+              127.1251094,
+              35.8492698
+            ],
+            [
+              127.1251456,
+              35.8492437
+            ],
+            [
+              127.1251599,
+              35.8491835
+            ],
+            [
+              127.1251644,
+              35.849135
+            ],
+            [
+              127.1251778,
+              35.8490763
+            ],
+            [
+              127.1251845,
+              35.8490198
+            ],
+            [
+              127.1251942,
+              35.8489767
+            ],
+            [
+              127.1251996,
+              35.8489673
+            ],
+            [
+              127.1252086,
+              35.8489519
+            ],
+            [
+              127.1252462,
+              35.8488937
+            ],
+            [
+              127.1252771,
+              35.8488535
+            ],
+            [
+              127.1253329,
+              35.8487942
+            ],
+            [
+              127.1253405,
+              35.8487145
+            ],
+            [
+              127.1253441,
+              35.8486339
+            ],
+            [
+              127.1253495,
+              35.8485448
+            ],
+            [
+              127.1253481,
+              35.848435
+            ],
+            [
+              127.1253307,
+              35.848373
+            ],
+            [
+              127.1252865,
+              35.848298
+            ],
+            [
+              127.1252543,
+              35.8482567
+            ],
+            [
+              127.1252194,
+              35.8482295
+            ],
+            [
+              127.1251859,
+              35.8482056
+            ],
+            [
+              127.1251282,
+              35.8481773
+            ],
+            [
+              127.1249995,
+              35.8481871
+            ],
+            [
+              127.1249619,
+              35.8481991
+            ],
+            [
+              127.124923,
+              35.8481947
+            ],
+            [
+              127.1248452,
+              35.8481762
+            ],
+            [
+              127.1247929,
+              35.8481474
+            ],
+            [
+              127.1247534,
+              35.8481349
+            ],
+            [
+              127.1246769,
+              35.8481317
+            ],
+            [
+              127.1246246,
+              35.8481317
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}
