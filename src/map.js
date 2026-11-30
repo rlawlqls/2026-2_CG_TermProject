@@ -630,7 +630,11 @@ function initMap(renderer) {
       const lakeData = createLakeMeshData(lake.coordinates[0]);
       const surfaceData = createWaterMeshData(lakeData);
       map.water = initWater(renderer, lakeData, surfaceData);
-      map.shoreline = initShoreline(renderer, lake.coordinates[0], data, surfaceData);
+      // 가로등 위치를 먼저 정해 호숫가 자연석이 가로등 기둥과 겹치지 않게 한다.
+      map.trees = createTreePlacements(data, lake.coordinates[0]);
+      map.lamps = createLampPlacements(data, lake.coordinates[0], map.trees);
+      map.shoreline = initShoreline(renderer, lake.coordinates[0], data, surfaceData,
+        { avoidPoints: map.lamps });
       // 땅 모양 (C, island.js): 공원 경계를 조금 넓혀 둥글린 섬 모양. 잔디도 이 모양으로 자른다.
       map.islandOutline = createIslandOutline(data.parkBoundary[0].coordinates[0]);
       map.meshes.ground = renderer.createMesh(
@@ -697,8 +701,6 @@ function initMap(renderer) {
         renderer.createMesh(createHanokRoofMeshData(feature))
       );
       map.libraryGates = gateFeatures.map(createLibraryGatePlacement);
-      map.trees = createTreePlacements(data, lake.coordinates[0]);
-      map.lamps = createLampPlacements(data, lake.coordinates[0], map.trees);
       map.dataLoaded = true;
     })
     .catch((error) => {

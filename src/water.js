@@ -5,13 +5,30 @@ const WATER_SETTINGS = Object.freeze({
   amplitude: 0.012, speed: 1.625, opacity: 0.44, // speed: 기존 0.65의 2.5배
   reflection: 0.65, specular: 1.6, shininess: 110,
   normalStrength: 0.3, textureScale: 0.09,
-  shallowColor: [0.17, 0.61, 0.64], deepColor: [0.07, 0.38, 0.55],
+  surfaceY: 0.02,
+  // 수심 색상: 정규화 수심(0=물가, 1=최대 깊이)을 smoothstep(start,end)로 보간합니다.
+  shallowColor: [0.2, 0.74, 0.74], deepColor: [0.05, 0.25, 0.48],
+  depthColorStart: 0.04, depthColorEnd: 0.92,
+  deepOpacity: 0.62, // 중심부 불투명도. 가장자리는 opacity, 그 사이는 같은 보간을 사용
   shoreColor: [0.31, 0.65, 0.64], shoreOpacity: 0.13,
   shoreRippleStrength: 0.004,
   lampStrength: 2.4, maxLamps: 8,
   subdivisions: 3,
   get shoreWidth() { return SHORELINE_SETTINGS.slopeWidth; },
 });
+
+// 외곽선 거리 → 정규화 수심(0: 물가, 1: 최대 깊이)과 거리 미분.
+// 물가 slopeWidth 안에서 shelfDepthRatio까지 경사면으로 내려간 뒤,
+// deepWidth까지 완만하게 최대 깊이로 이어집니다. 두 구간 모두 smoothstep 곡선입니다.
+function lakeDepthProfile(distance) {
+  const s=SHORELINE_SETTINGS;
+  const smooth=(width)=>{
+    const t=clampWater(distance/width);
+    return [t*t*(3-2*t), t>0&&t<1 ? 6*t*(1-t)/width : 0];
+  };
+  const [slope,dSlope]=smooth(s.slopeWidth), [deep,dDeep]=smooth(s.deepWidth), k=s.shelfDepthRatio;
+  return [k*slope+(1-k)*deep, k*dSlope+(1-k)*dDeep];
+}
 
 // 동일한 삼각형의 중점을 공유하여 균열 없이 세분화합니다.
 // 외곽의 XZ 좌표는 새로 추정하지 않고 원래 삼각형 내부에서만 보간합니다.
@@ -41,7 +58,7 @@ function createWaterMeshData(lake) {
     triangles = next;
   }
   if (points.length > 65536) throw new Error('수면 세분화가 Uint16 정점 한계를 넘었습니다.');
-  const positions=[], normals=[], uvs=[];
+  const positions=[], normals=[], uvs=[], depthGradients=[];
   points.forEach(([x,z]) => {
     let distance=Infinity, offset=[0,0];
     for (let i=0; i<ring.length; i++) {
@@ -57,11 +74,16 @@ function createWaterMeshData(lake) {
     // aNormal은 물가 감쇠와 그 편미분을 전달합니다. 법선은 vertex shader에서 계산합니다.
     normals.push(derivative*offset[0]/(distance||1), weight,
       derivative*offset[1]/(distance||1));
-    positions.push(x,0.02,z);
-    uvs.push(x*WATER_SETTINGS.textureScale,z*WATER_SETTINGS.textureScale);
+    positions.push(x,WATER_SETTINGS.surfaceY,z);
+    // aTexCoord.x = 정규화 수심. 텍스처 UV는 vertex shader가 world XZ에서 계산합니다.
+    const [depth,dDepth]=lakeDepthProfile(distance);
+    uvs.push(depth,distance);
+    depthGradients.push(dDepth*offset[0]/(distance||1),dDepth*offset[1]/(distance||1));
   });
+  // depthGradients는 GPU로 보내지 않고 호수 바닥 경사면 법선 계산에만 사용합니다.
   return { positions:new Float32Array(positions), normals:new Float32Array(normals),
-    uvs:new Float32Array(uvs), indices:new Uint16Array(triangles) };
+    uvs:new Float32Array(uvs), indices:new Uint16Array(triangles),
+    depthGradients:new Float32Array(depthGradients) };
 }
 
 function clampWater(v) { return Math.max(0,Math.min(1,v)); }
@@ -96,15 +118,18 @@ const WATER_VERTEX_SHADER = `
   uniform mediump float uTime;
   uniform mediump float uAmplitude;
   uniform mediump float uShoreRippleStrength;
+  uniform float uTextureScale;
   varying vec3 vPosition;
   varying vec3 vShore;
   varying vec2 vUV;
+  varying float vDepth;
   ${WATER_WAVE_GLSL}
   void main() {
     vec3 surface=waterSurface(aPosition.xz,uTime,aNormal);
     vPosition=aPosition+vec3(0.0,surface.x,0.0);
     vShore=aNormal;
-    vUV=aTexCoord;
+    vUV=aPosition.xz*uTextureScale;
+    vDepth=aTexCoord.x;
     gl_Position=uVP*vec4(vPosition,1.0);
   }
 `;
@@ -130,6 +155,8 @@ const WATER_FRAGMENT_SHADER = `
   uniform vec3 uDeepColor;
   uniform vec3 uShoreColor;
   uniform float uShoreOpacity;
+  uniform vec2 uDepthColorRange;
+  uniform float uDeepOpacity;
   uniform vec3 uLampPositions[8];
   uniform int uLampCount;
   uniform float uLampStrength;
@@ -148,6 +175,7 @@ const WATER_FRAGMENT_SHADER = `
   varying vec3 vPosition;
   varying vec3 vShore;
   varying vec2 vUV;
+  varying float vDepth;
   ${WATER_WAVE_GLSL}
   vec3 linear(vec3 c) { return pow(max(c,vec3(0.0)),vec3(2.2)); }
   float glint(vec3 L,vec3 N,vec3 V) {
@@ -177,9 +205,11 @@ const WATER_FRAGMENT_SHADER = `
     vec3 N=normalize(waveNormal+T*bump.x+B*bump.y);
     vec3 V=normalize(uEye-vPosition);
     float ripple=texture2D(uRipple,uv1*0.37).r;
+    // depth: 물가 감쇠(수면 파형·가장자리 색), deepness: 실제 수심에 따른 얕은→깊은 색 보간
     float depth=smoothstep(0.0,1.0,vShore.y);
-    vec3 deepWater=mix(uDeepColor,uShallowColor,0.5+ripple*0.08);
-    vec3 albedo=linear(mix(uShoreColor,deepWater,depth));
+    float deepness=smoothstep(uDepthColorRange.x,uDepthColorRange.y,vDepth);
+    vec3 water=mix(uShallowColor,uDeepColor,clamp(deepness+(ripple-0.5)*0.15,0.0,1.0));
+    vec3 albedo=linear(mix(uShoreColor,water,depth));
     vec3 L=normalize(uLightDirection);
     vec3 color=albedo*uAmbient;
     float nl=max(dot(N,L),0.0);
@@ -210,7 +240,8 @@ const WATER_FRAGMENT_SHADER = `
       }
     }
     gl_FragColor=vec4(pow(max(color,vec3(0.0)),vec3(1.0/2.2)),
-      clamp(mix(mix(uShoreOpacity,uOpacity,depth),0.94,fresnel*mix(0.25,1.0,depth)),0.0,1.0));
+      clamp(mix(mix(uShoreOpacity,mix(uOpacity,uDeepOpacity,deepness),depth),0.94,
+        fresnel*mix(0.25,1.0,depth)),0.0,1.0));
   }
 `;
 
@@ -293,7 +324,7 @@ function initWater(renderer,lakeData,surfaceData=null) {
   ['aPosition','aNormal','aTexCoord'].forEach(name=>attributes[name]=gl.getAttribLocation(program,name));
   const uniforms={};
   ['uVP','uTime','uAmplitude','uShoreRippleStrength','uNormalStrength','uOpacity','uReflection','uSpecular',
-    'uShoreColor','uShoreOpacity',
+    'uShoreColor','uShoreOpacity','uTextureScale','uDepthColorRange','uDeepOpacity',
     'uShininess','uShallowColor','uDeepColor','uLampPositions[0]','uLampCount','uLampStrength',
     'uEye','uLightDirection','uLightColor','uAmbient','uDiffuse','uLightSpecular',
     'uSpotEnabled','uSpotPosition','uSpotDirection','uSpotColor','uSpotRange','uSpotAngles',
@@ -329,11 +360,13 @@ function drawWater(renderer,map,camera,lighting,spotlight,time) {
       uShoreRippleStrength:WATER_SETTINGS.shoreRippleStrength,uShoreOpacity:WATER_SETTINGS.shoreOpacity,
       uNormalStrength:WATER_SETTINGS.normalStrength,uOpacity:WATER_SETTINGS.opacity,
       uReflection:WATER_SETTINGS.reflection,uSpecular:WATER_SETTINGS.specular,
-      uShininess:WATER_SETTINGS.shininess,uDiffuse:lighting.diffuse,uLightSpecular:lighting.specular};
+      uShininess:WATER_SETTINGS.shininess,uTextureScale:WATER_SETTINGS.textureScale,
+      uDeepOpacity:WATER_SETTINGS.deepOpacity,uDiffuse:lighting.diffuse,uLightSpecular:lighting.specular};
     Object.entries(floats).forEach(([name,value])=>gl.uniform1f(u[name],value));
     gl.uniform3fv(u.uShallowColor,WATER_SETTINGS.shallowColor);
     gl.uniform3fv(u.uDeepColor,WATER_SETTINGS.deepColor);
     gl.uniform3fv(u.uShoreColor,WATER_SETTINGS.shoreColor);
+    gl.uniform2f(u.uDepthColorRange,WATER_SETTINGS.depthColorStart,WATER_SETTINGS.depthColorEnd);
     const lamps=[...(map.lamps || [])].sort((a,b)=>
       Math.hypot(a[0]-camera.eye[0],a[1]-camera.eye[2])-
       Math.hypot(b[0]-camera.eye[0],b[1]-camera.eye[2])).slice(0,Math.min(8,WATER_SETTINGS.maxLamps));
@@ -363,4 +396,5 @@ function drawWater(renderer,map,camera,lighting,spotlight,time) {
 }
 
 window.initWater=initWater;
+window.lakeDepthProfile=lakeDepthProfile;
 window.drawWater=drawWater;
