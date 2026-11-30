@@ -434,6 +434,7 @@ function initMap(renderer) {
     textures: {
       grass: renderer.createCheckerTexture('#668f43', '#759f4e'),
       path: renderer.createCheckerTexture('#b9aa8b', '#a99b80'),
+      wall: renderer.createCheckerTexture('#d2c09f', '#c6b18d'),
     },
     dataLoaded: false,
     loadError: null,
@@ -447,6 +448,9 @@ function initMap(renderer) {
     .catch((error) => console.warn(error.message));
   renderer.loadTexture('assets/textures/path-lowpoly.png', { repeat: true })
     .then((texture) => { map.textures.path = texture; })
+    .catch((error) => console.warn(error.message));
+  renderer.loadTexture('assets/textures/wall-lowpoly.png', { repeat: true })
+    .then((texture) => { map.textures.wall = texture; })
     .catch((error) => console.warn(error.message));
 
   fetch(DEOKJIN_MAP_DATA_URL)
@@ -542,7 +546,7 @@ function drawMap(renderer, map) {
     renderer.drawMesh(
       building.mesh,
       identity(),
-      building.material
+      { ...building.material, texture: map.textures.wall }
     );
   });
 
