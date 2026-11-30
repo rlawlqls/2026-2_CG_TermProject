@@ -570,9 +570,11 @@ function initMap(renderer) {
       }
       map.bounds = { ...data.metadata.bounds };
       const lakeData = createLakeMeshData(lake.coordinates[0]);
-      map.meshes.lake = renderer.createMesh(lakeData);
-      map.water = initWater(renderer, lakeData);
-      map.shoreline = initShoreline(renderer, lake.coordinates[0], data);
+      const surfaceData = createWaterMeshData(lakeData);
+      map.water = initWater(renderer, lakeData, surfaceData);
+      map.shoreline = initShoreline(renderer, lake.coordinates[0], data, surfaceData);
+      map.meshes.ground = renderer.createMesh(createGroundOutsideLake(map.bounds, lake.coordinates[0]));
+      map.groundUsesWorldCoordinates = true;
       const bridgePaths = data.paths.filter((feature) =>
         isPathOverWater(feature, lake.coordinates[0])
       );
@@ -640,23 +642,10 @@ function drawMap(renderer, map) {
 
   renderer.drawMesh(
     map.meshes.ground,
-    multiply(translation(centerX, -0.08, centerZ), scaling(halfWidth, 1, halfDepth)),
+    map.groundUsesWorldCoordinates ? identity() :
+      multiply(translation(centerX, -0.08, centerZ), scaling(halfWidth, 1, halfDepth)),
     { texture: map.textures.grass, specular: 0.04 }
   );
-
-  if (map.meshes.lake) {
-    renderer.drawMesh(
-      map.meshes.lake,
-      translation(0, -0.035, 0),
-      {
-        baseColor: WATER_SETTINGS.bottomColor,
-        ambient: 0.75,
-        diffuse: 0.8,
-        specular: 0.05,
-        shininess: 12,
-      }
-    );
-  }
 
   drawShoreDecorations(renderer, map);
 

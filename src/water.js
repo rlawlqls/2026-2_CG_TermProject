@@ -6,11 +6,11 @@ const WATER_SETTINGS = Object.freeze({
   reflection: 0.65, specular: 1.6, shininess: 110,
   normalStrength: 0.3, textureScale: 0.09,
   shallowColor: [0.17, 0.61, 0.64], deepColor: [0.07, 0.38, 0.55],
-  bottomColor: [0.25, 0.48, 0.55],
   shoreColor: [0.31, 0.65, 0.64], shoreOpacity: 0.13,
   shoreRippleStrength: 0.004,
   lampStrength: 2.4, maxLamps: 8,
-  subdivisions: 3, shoreWidth: 5,
+  subdivisions: 3,
+  get shoreWidth() { return SHORELINE_SETTINGS.slopeWidth; },
 });
 
 // 동일한 삼각형의 중점을 공유하여 균열 없이 세분화합니다.
@@ -287,7 +287,7 @@ function updateWaterEnvironment(gl,water,lighting) {
   gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
 }
 
-function initWater(renderer,lakeData) {
+function initWater(renderer,lakeData,surfaceData=null) {
   const gl=renderer.gl, program=renderer.createProgram(WATER_VERTEX_SHADER,WATER_FRAGMENT_SHADER);
   const attributes={};
   ['aPosition','aNormal','aTexCoord'].forEach(name=>attributes[name]=gl.getAttribLocation(program,name));
@@ -298,7 +298,7 @@ function initWater(renderer,lakeData) {
     'uEye','uLightDirection','uLightColor','uAmbient','uDiffuse','uLightSpecular',
     'uSpotEnabled','uSpotPosition','uSpotDirection','uSpotColor','uSpotRange','uSpotAngles',
     'uRipple','uNormalMap','uEnvironment'].forEach(name=>uniforms[name]=gl.getUniformLocation(program,name));
-  return {program,attributes,uniforms,mesh:renderer.createMesh(createWaterMeshData(lakeData)),
+  return {program,attributes,uniforms,mesh:renderer.createMesh(surfaceData||createWaterMeshData(lakeData)),
     textures:createWaterTextures(gl),environment:gl.createTexture(),environmentKey:null};
 }
 

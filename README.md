@@ -114,7 +114,7 @@ UV는 고정하고 서로 다른 방향·크기로 겹쳐 반복 무늬를 줄�
 | `textureScale` | 0.09 | world unit당 텍스처 반복 수 |
 | `subdivisions` | 3 | 세분화 횟수. 실제 호수에서 4,905 정점·8,704 삼각형 |
 | `shallowColor` / `deepColor` | 청록 / 청색 RGB | 수면 색상 범위 |
-| `bottomColor` | [0.25, 0.48, 0.55] | 비쳐 보이는 호수 바닥 색상 |
+| `SHORELINE_SETTINGS.shallowBedColor` / `deepBedColor` | 밝은 청록 / 짙은 청색 | 얕은 경사면·깊은 바닥 색상 |
 | `lampStrength` / `maxLamps` | 2.4 / 8 | 야간 가로등 반사 강도 / 최대 점광원 수(상한 8) |
 
 가로등은 현재 카메라에서 가까운 최대 8개를 점광원으로 근사합니다.
@@ -125,20 +125,31 @@ Depth Test는 유지하고 수면의 Depth Write는 끄며, draw 이후 program�
 
 ## 수변 경계
 
-`src/shoreline.js`는 기존 호수 외곽선을 기준으로 육지 쪽에 좁은 흙·자갈 띠를,
-물 안쪽에 밝은 얕은 바닥층을 만듭니다. 잔디와 깊은 바닥 쪽으로 `smoothstep` 투명도 감쇠를 적용합니다.
-물 경계 자체는 이동하지 않습니다. 돌·갈대는 고정 난수로 일부 구간에 배치하며,
-호수 내부·산책로·다리 중심선·건물 근처를 피합니다. 소품은 세 재질로 병합해 3회에 그립니다.
+`src/shoreline.js`는 호수 내부의 평평한 잔디를 제거하고 외곽에서 안쪽으로 내려가는
+실제 경사면·바닥 Mesh를 만듭니다. 지면은 외곽선의 X좌표로 나눈 구간에서 호수 밖만 채워
+기존 호수의 모양을 유지합니다. 경사면은 수면과 같은 세분화 메시와 경계 거리값을 쓰며,
+육지 높이에서 수면 아래 최대 깊이까지 smoothstep 곡선으로 내려갑니다.
+얕은 청록색에서 깊은 청색으로 바닥·수면 색을 보간하고, 육지 쪽 흙·자갈 띠는 잔디로 투명하게 이어집니다.
+큰 돌은 물가에 걸쳐 배치하되 산책로·다리 중심선·건물 근처를 피합니다.
+같은 low-poly 돌 Mesh를 크기·회전·기울기·간격을 바꾸어 재사용한 뒤 병합하며,
+돌·갈대 등 소품 전체는 세 재질로 나누어 draw call 3회로 그립니다.
 
 - `SHORELINE_SETTINGS.width`: 육지 쪽 띠 너비(기본 1.6 world unit, 구간별 소폭 변화)
 - `wetColor`, `dryColor`, `opacity`: 젖은 흙·자갈 색상과 띠 불투명도
-- `shallowBedColor`, `shallowBedOpacity`: 얕은 바닥층의 색상과 불투명도
+- `slopeWidth`: 경사면 폭(기본 6 world unit). 수면의 얕은 구간 폭도 이 설정을 공유
+- `maxDepth`: 수면 기준 최대 깊이(기본 1.3 world unit)
+- `landY`: 기존 잔디 높이(기본 -0.08). 지형 접합 기준이므로 임의 변경 시 다른 시설 높이도 검토 필요
+- `shallowBedColor`, `deepBedColor`: 얕은 경사면·깊은 바닥 색상
+- `rockMinRadius`, `rockMaxRadius`: 큰 돌 반경 범위(0.45~0.85)
+- `rockSpacing`: 평균 돌 배치 간격(3.5). 개수 상한을 넘으면 간격을 자동 확대
+- `maxRocks`, `rockColor`: 큰 돌 개수 상한(220)과 색상
 - `decorationDensity`, `maxDecorations`: 돌·갈대 배치 밀도와 개수 상한
-- `WATER_SETTINGS.shoreWidth`: 얕은 수변 구간 너비(기본 5 world unit)
+- `WATER_SETTINGS.shoreWidth`: `SHORELINE_SETTINGS.slopeWidth`를 읽는 getter
 - `shoreColor`, `shoreOpacity`: 가장자리 물 색상과 불투명도(기본 0.13)
 - `shoreRippleStrength`: 물가 잔물결 강도(기본 0.004). 물거품은 생성하지 않음
 
 수면 색·불투명도는 외곽선과의 거리로 보간합니다. 잔물결 높이와 법선은 같은
-`waterSurface()` 함수를 쓰며 UV는 고정합니다. 수변 띠는 불투명 시설물 뒤, 수면 앞에
-Depth Test를 유지한 채 Depth Write를 끄고 그립니다. 따라서 산책로와 시설물을 덮지 않습니다.
+`waterSurface()` 함수를 쓰며 UV는 고정합니다. 수변 띠와 경사면은 불투명 시설물 뒤,
+수면 앞에 Depth Test를 유지하여 그립니다. 경사면은 불투명 지형으로 깊이를 기록하고,
+흙 띠·수면은 Depth Write를 끕니다. draw 이후 program·깊이·블렌딩 상태를 복원합니다.
 설정 변경 후 페이지를 새로고침하세요.
