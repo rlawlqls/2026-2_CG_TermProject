@@ -264,6 +264,30 @@ function createPathMeshData(pathFeatures) {
   };
 }
 
+function isPointInsidePolygon([x, z], polygon) {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i, i++) {
+    const [xi, zi] = polygon[i];
+    const [xj, zj] = polygon[j];
+    const crossesZ = (zi > z) !== (zj > z);
+    if (crossesZ && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+// 선분 중점이 호수 안에 있으면 일반 산책로가 아니라 3D 다리로 처리한다.
+function isPathOverWater(feature, lakePolygon) {
+  if (feature.geometryType !== 'LineString') return false;
+  for (let i = 0; i < feature.coordinates.length - 1; i++) {
+    const [x0, z0] = feature.coordinates[i];
+    const [x1, z1] = feature.coordinates[i + 1];
+    if (isPointInsidePolygon([(x0 + x1) * 0.5, (z0 + z1) * 0.5], lakePolygon)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function getBuildingHeight(feature) {
   if (feature.name === '전주시민예술회관') return 6.0;
   if (feature.name === '연화정 도서관') return 4.5;
@@ -482,7 +506,8 @@ function initMap(renderer) {
       hanokRoofs: [],
       treeTrunk: renderer.createMesh(createCylinder(10)),
       treeCrown: renderer.createMesh(createSphere(8, 10)),
-      bridgeCube: renderer.createMesh(createCube()),
+      bridgeDeck: null,
+      bridgeRails: null,
     },
     textures: {
       grass: renderer.createCheckerTexture('#668f43', '#759f4e'),
@@ -494,7 +519,6 @@ function initMap(renderer) {
     loadError: null,
     trees: [],
     lamps: [],
-    bridgePath: [],
   };
 
   renderer.loadTexture('assets/textures/grass-lowpoly.png', { repeat: true })
@@ -523,7 +547,17 @@ function initMap(renderer) {
       }
       map.bounds = { ...data.metadata.bounds };
       map.meshes.lake = renderer.createMesh(createLakeMeshData(lake.coordinates[0]));
-      map.meshes.paths = renderer.createMesh(createPathMeshData(data.paths));
+      const bridgePaths = data.paths.filter((feature) =>
+        isPathOverWater(feature, lake.coordinates[0])
+      );
+      const bridgePathIds = new Set(bridgePaths.map((feature) => feature.id));
+      const landPaths = data.paths.filter((feature) => !bridgePathIds.has(feature.id));
+      map.meshes.paths = renderer.createMesh(createPathMeshData(landPaths));
+      const bridgeMeshData = createBridgeMeshData(
+        bridgePaths.map((feature) => feature.coordinates)
+      );
+      map.meshes.bridgeDeck = renderer.createMesh(bridgeMeshData.deck);
+      map.meshes.bridgeRails = renderer.createMesh(bridgeMeshData.rails);
       map.meshes.buildings = data.buildings
         .filter((feature) => feature.geometryType === 'Polygon')
         .map((feature) => ({
@@ -542,10 +576,6 @@ function initMap(renderer) {
         }));
       map.trees = createTreePlacements(data, lake.coordinates[0]);
       map.lamps = createLampPlacements(data, lake.coordinates[0], map.trees);
-      const mainBridge = data.paths.find((feature) => feature.id === 'way/1367280856');
-      map.bridgePath = mainBridge && mainBridge.geometryType === 'LineString'
-        ? mainBridge.coordinates
-        : [];
       map.dataLoaded = true;
     })
     .catch((error) => {
@@ -598,8 +628,11 @@ function drawMap(renderer, map) {
     );
   }
 
-  if (map.bridgePath.length >= 2) {
-    drawBridge(renderer, { cube: map.meshes.bridgeCube }, map.bridgePath);
+  if (map.meshes.bridgeDeck && map.meshes.bridgeRails) {
+    drawBridge(renderer, {
+      deck: map.meshes.bridgeDeck,
+      rails: map.meshes.bridgeRails,
+    });
   }
 
   map.meshes.buildings.forEach((building) => {
