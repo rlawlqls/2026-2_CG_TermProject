@@ -118,7 +118,8 @@
       if (state.snowEnabled) updateSnow(snow, dt, map.bounds, islandInside);
       updateCameraZoom(input.keys, state.cameraMode, dt);   // + / - 키 줌 (C)
 
-      const camera = getCamera(state.cameraMode, drone, map.bounds, canvas.width / canvas.height, dt);
+      const camera = getCamera(state.cameraMode, drone, map.bounds, canvas.width / canvas.height, dt,
+        map.islandOutline);   // 전체 시점은 섬 외곽선에 맞춰 구도를 잡음 (로딩 전에는 맵 범위 사용)
       const lighting = getLightingAt(state.timeOfDay);
       const spotlight = getSpotlight(drone, state.spotlightEnabled);
       const lampLights = getLampLights(map.lamps, lighting);   // 가로등 점광원 (C)
