@@ -114,6 +114,7 @@
       const camera = getCamera(state.cameraMode, drone, map.bounds, canvas.width / canvas.height, dt);
       const lighting = getLightingAt(state.timeOfDay);
       const spotlight = getSpotlight(drone, state.spotlightEnabled);
+      const lampLights = getLampLights(map.lamps, lighting);   // 가로등 점광원 (C)
 
       // 렌더링
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -122,7 +123,7 @@
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
       renderer.drawSky(camera, lighting);   // 하늘 그라데이션·해·달·별, 지평선 아래 옅은 하늘 (C)
-      renderer.beginFrame(camera, lighting, spotlight);
+      renderer.beginFrame(camera, lighting, spotlight, lampLights);
       drawMap(renderer, map);
       drawIsland(renderer, island, map);   // 떠 있는 섬 몸체 (C)
       // 1인칭 시점에서는 카메라가 드론 코 앞에 있어 몸체·로터가 화면을 가리므로 드론을 그리지 않음 (C)

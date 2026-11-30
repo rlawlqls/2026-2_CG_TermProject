@@ -13,6 +13,7 @@
 //   getLighting(isNight) → getLightingAt(isNight ? 0 : 12)   (기존 계약 유지)
 //   isNightAt(hours)     → 해가 지평선 아래면 true
 //   getTimeLabel(hours)  → '정오', '노을' 같은 시간대 이름
+//   getLampLights(map.lamps, lighting) → 가로등 점광원 목록 (renderer.beginFrame 에 전달)
 //
 //   direction: 표면 → 광원 방향 (world, X=동, Y=위, Z=남)
 //   lampEmissive: 0(꺼짐) ~ 1(완전 발광). 가로등 emissive 에 곱해서 사용
@@ -208,6 +209,47 @@ function getLightingAt(hours) {
   };
 }
 
+// ---- 5. 가로등 점광원 ------------------------------------------------------------
+// 가로등 위치(map.lamps, A)는 [x, z] 만 있으므로 빛이 나오는 높이를 여기서 붙입니다.
+// height 는 map.js 의 유리구 중심 높이(4.22)보다 조금 낮게 둡니다.
+//   → 등갓 안쪽과 땅은 밝아지고, 유리구 자신은 안쪽에서 비춰져 영향을 받지 않음
+// map.js 에서 가로등 높이를 바꾸면 이 값도 맞춰야 합니다.
+//   color: 따뜻한 흰색(sRGB). 탐조등 색 [1.0, 0.95, 0.8]보다 조금만 더 따뜻하게.
+//          채도가 높은 노랑을 쓰면 선형 공간에서 더 진해져 초록 잔디가 연두색 원판처럼 보임
+//   intensity: 다 켜졌을 때 세기. 가로등 바로 아래가 하얗게 타지 않을 정도
+//   radius: 이 거리에서 빛이 절반. 크게 잡아 바로 아래와 둘레의 밝기 차이를 줄임
+//   range: 이 거리 밖은 0 (가로등 간격 20~28 정도라 옆 등과 살짝 겹쳐 길이 이어져 보임)
+const LAMP_LIGHT = {
+  height: 4.1,
+  color: [1.0, 0.92, 0.76],
+  intensity: 1.4,
+  radius: 5.5,
+  range: 16.0,
+};
+
+let cachedLampPlacements = null;
+let cachedLampPositions = new Float32Array(0);
+
+// 반환: { positions(Float32Array, x·y·z 반복), count, color, intensity, radius, range }
+// intensity 에 lampEmissive 를 곱해서, 유리구가 밝아지는 정도와 주변 조명이 함께 켜지고 꺼집니다.
+function getLampLights(lampPlacements, lighting) {
+  if (lampPlacements !== cachedLampPlacements) {
+    cachedLampPlacements = lampPlacements;
+    cachedLampPositions = new Float32Array(lampPlacements.length * 3);
+    lampPlacements.forEach(([x, z], i) => {
+      cachedLampPositions.set([x, LAMP_LIGHT.height, z], i * 3);
+    });
+  }
+  return {
+    positions: cachedLampPositions,
+    count: lampPlacements.length,
+    color: LAMP_LIGHT.color,
+    intensity: LAMP_LIGHT.intensity * lighting.lampEmissive,
+    radius: LAMP_LIGHT.radius,
+    range: LAMP_LIGHT.range,
+  };
+}
+
 function isNightAt(hours) {
   return getSunDirection(hours)[1] < 0;
 }
@@ -242,5 +284,6 @@ function formatHours(hours) {
 window.getLighting = getLighting;
 window.getLightingAt = getLightingAt;
 window.isNightAt = isNightAt;
+window.getLampLights = getLampLights;
 window.getTimeLabel = getTimeLabel;
 window.formatHours = formatHours;

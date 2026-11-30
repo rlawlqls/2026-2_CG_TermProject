@@ -71,6 +71,7 @@ function createRenderer(gl) {
     'uBeamMode', 'uOpacity',
     'uSpotEnabled', 'uSpotPosition', 'uSpotDirection',
     'uSpotCosInner', 'uSpotCosOuter', 'uSpotRange', 'uSpotColor',
+    'uLampCount', 'uLampPositions', 'uLampColor', 'uLampIntensity', 'uLampRadius', 'uLampRange',
   ];
   const u = {};
   uniformNames.forEach((name) => {
@@ -219,8 +220,36 @@ function createRenderer(gl) {
     gl.enable(gl.DEPTH_TEST);
   }
 
-  // 매 프레임 시작 시 한 번: 카메라·조명·탐조등 uniform 설정
-  function beginFrame(camera, lighting, spotlight) {
+  // 가로등 점광원 (C). 셰이더 배열 크기(MAX_LAMP_LIGHTS)를 넘으면 카메라에서 가까운 등만 보냅니다.
+  const MAX_LAMP_LIGHTS = 64;
+  function setLampLights(lamps, eye) {
+    if (!lamps || lamps.count === 0 || lamps.intensity <= 0) {
+      gl.uniform1i(u.uLampCount, 0);   // 낮: 셰이더가 반복 없이 건너뜀
+      return;
+    }
+    let positions = lamps.positions;
+    let count = lamps.count;
+    if (count > MAX_LAMP_LIGHTS) {
+      const order = Array.from({ length: count }, (_, i) => i);
+      const distanceSq = (i) => (positions[i * 3] - eye[0]) ** 2 + (positions[i * 3 + 2] - eye[2]) ** 2;
+      order.sort((a, b) => distanceSq(a) - distanceSq(b));
+      const nearest = new Float32Array(MAX_LAMP_LIGHTS * 3);
+      for (let k = 0; k < MAX_LAMP_LIGHTS; k++) {
+        nearest.set(positions.subarray(order[k] * 3, order[k] * 3 + 3), k * 3);
+      }
+      positions = nearest;
+      count = MAX_LAMP_LIGHTS;
+    }
+    gl.uniform1i(u.uLampCount, count);
+    gl.uniform3fv(u.uLampPositions, positions);
+    gl.uniform3fv(u.uLampColor, lamps.color);
+    gl.uniform1f(u.uLampIntensity, lamps.intensity);
+    gl.uniform1f(u.uLampRadius, lamps.radius);
+    gl.uniform1f(u.uLampRange, lamps.range);
+  }
+
+  // 매 프레임 시작 시 한 번: 카메라·조명·탐조등·가로등 uniform 설정
+  function beginFrame(camera, lighting, spotlight, lampLights) {
     frameLighting = lighting;
     gl.useProgram(program);
     viewProjectionMatrix = multiply(camera.projection, camera.view);
@@ -244,6 +273,8 @@ function createRenderer(gl) {
       gl.uniform1f(u.uSpotRange, spotlight.range);
       gl.uniform3fv(u.uSpotColor, spotlight.color);
     }
+
+    setLampLights(lampLights, camera.eye);
   }
 
   function drawMesh(mesh, modelMatrix, material = {}) {

@@ -63,6 +63,18 @@ const PHONG_FRAGMENT_SHADER = `
   uniform float uSpotRange;
   uniform vec3 uSpotColor;
 
+  // ---- 가로등 점광원 (C) ----
+  // 가로등마다 유리구 위치에서 사방으로 빛이 퍼지는 점광원(Point Light)입니다.
+  // GLSL ES 1.00 의 for 문은 반복 횟수가 상수여야 하므로 최대 개수(64)만큼 배열을 잡고,
+  // 실제 개수(uLampCount)에 도달하면 break 합니다.
+  #define MAX_LAMP_LIGHTS 64
+  uniform int uLampCount;                          // 0 이면 낮 (반복 없이 건너뜀)
+  uniform vec3 uLampPositions[MAX_LAMP_LIGHTS];    // world 좌표
+  uniform vec3 uLampColor;                         // sRGB
+  uniform float uLampIntensity;                    // 세기 × 켜진 정도(lampEmissive)
+  uniform float uLampRadius;                       // 기준 거리: 이 거리에서 빛이 절반
+  uniform float uLampRange;                        // 이 거리 밖은 빛이 0
+
   varying vec3 vWorldPosition;
   varying vec3 vNormal;
   varying vec2 vTexCoord;
@@ -82,6 +94,40 @@ const PHONG_FRAGMENT_SHADER = `
     float d = clamp(fraction, 0.0, 1.0);
     float quadratic = 1.0 / (1.0 + 10.0 * d * d);
     return quadratic * (1.0 - smoothstep(0.8, 1.0, d));
+  }
+
+  // ---- 가로등 빛 (C) ----
+  // 태양(방향광)은 모든 곳에 같은 방향·세기로 오지만, 점광원은 위치마다
+  //   1) 방향 L = normalize(광원 위치 − 표면 위치)   … 표면마다 다름
+  //   2) 거리 감쇠: 멀수록 어두워짐
+  // 이 달라집니다. 감쇠는 실제 빛의 역제곱 법칙(1/d²)을 바탕으로
+  //   falloff = 1 / (1 + (d / radius)²)                 … +1: 광원 바로 옆에서 무한대가 되지 않게
+  //   fade    = 1 − smoothstep(range × 0.3, range, d)   … 탐조등처럼 끝부분을 smoothstep 으로 소멸
+  // 을 곱해서 씁니다. fade 는 range 의 30% 지점부터 길게 서서히 줄어 range 에서 0이 되므로
+  // 빛 웅덩이의 테두리가 보이지 않고 주변 어둠에 녹아듭니다. (range 밖 등은 계산 생략)
+  vec3 lampLighting(vec3 N, vec3 V, vec3 albedo) {
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < MAX_LAMP_LIGHTS; i++) {
+      if (i >= uLampCount) break;
+      vec3 toLamp = uLampPositions[i] - vWorldPosition;
+      // 수평 거리만으로 먼저 걸러서, 먼 등은 length() 계산도 하지 않습니다.
+      if (abs(toLamp.x) > uLampRange || abs(toLamp.z) > uLampRange) continue;
+      float dist = length(toLamp);
+      if (dist >= uLampRange || dist < 0.001) continue;
+
+      vec3 L = toLamp / dist;
+      float nDotL = max(dot(N, L), 0.0);
+      if (nDotL <= 0.0) continue;   // 빛을 등진 면
+
+      float ratio = dist / uLampRadius;
+      float falloff = 1.0 / (1.0 + ratio * ratio);
+      float fade = 1.0 - smoothstep(uLampRange * 0.3, uLampRange, dist);
+
+      vec3 R = reflect(-L, N);
+      float specular = uMatSpecular * pow(max(dot(R, V), 0.0), uShininess);
+      sum += falloff * fade * (albedo * uMatDiffuse * nDotL + specular);
+    }
+    return sum * toLinear(uLampColor) * uLampIntensity;
   }
 
   void main() {
@@ -137,6 +183,10 @@ const PHONG_FRAGMENT_SHADER = `
         color += toLinear(uSpotColor) * cone * distanceFade *
                  (albedo * spotDiffuse + spotSpecular);
       }
+    }
+
+    if (uLampCount > 0) {
+      color += lampLighting(N, V, albedo);
     }
 
     color += toLinear(uEmissive);
