@@ -191,6 +191,10 @@ function getBuildingMaterial(feature) {
   return { baseColor: [0.82, 0.76, 0.64], specular: 0.1, shininess: 10 };
 }
 
+function isRepresentativeHanok(feature) {
+  return feature.name === '연화정 도서관' || feature.name === '연지정';
+}
+
 // OSM 건물 외곽선을 위로 돌출하여 지붕 상판과 외벽을 만든다.
 // 세부 지붕·기둥·창문은 이후 단계에서 대표 건물에만 추가한다.
 function createBuildingMeshData(feature) {
@@ -259,6 +263,69 @@ function createBuildingMeshData(feature) {
   };
 }
 
+// 대표 한옥의 외곽선을 재사용해 처마가 넓고 가운데가 솟은 낮은 경사 지붕을 만든다.
+function createHanokRoofMeshData(feature) {
+  const ring = feature.coordinates[0].map(([x, z]) => [x, z]);
+  const first = ring[0];
+  const last = ring[ring.length - 1];
+  if (first[0] === last[0] && first[1] === last[1]) ring.pop();
+  if (ring.length < 3) throw new Error(`한옥 지붕 polygon 정점 부족: ${feature.id}`);
+
+  const center = ring.reduce(
+    (sum, [x, z]) => [sum[0] + x / ring.length, sum[1] + z / ring.length],
+    [0, 0]
+  );
+  const scaleRing = (scale) => ring.map(([x, z]) => [
+    center[0] + (x - center[0]) * scale,
+    center[1] + (z - center[1]) * scale,
+  ]);
+  const lowerRing = scaleRing(1.14);
+  const upperRing = scaleRing(0.72);
+  const lowerY = getBuildingHeight(feature) + 0.08;
+  const upperY = lowerY + 1.25;
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const indices = [];
+
+  for (let i = 0; i < ring.length; i++) {
+    const [x0, z0] = lowerRing[i];
+    const [x1, z1] = lowerRing[(i + 1) % ring.length];
+    const [tx0, tz0] = upperRing[i];
+    const [tx1, tz1] = upperRing[(i + 1) % ring.length];
+    const edge = [x1 - x0, 0, z1 - z0];
+    const slope = [tx1 - x0, upperY - lowerY, tz1 - z0];
+    let normal = cross(edge, slope);
+    if (normal[1] < 0) normal = normal.map((value) => -value);
+    normal = normalize(normal);
+    const base = positions.length / 3;
+    positions.push(
+      x0, lowerY, z0,
+      x1, lowerY, z1,
+      tx1, upperY, tz1,
+      tx0, upperY, tz0
+    );
+    for (let vertex = 0; vertex < 4; vertex++) normals.push(...normal);
+    uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+
+  const topBase = positions.length / 3;
+  upperRing.forEach(([x, z]) => {
+    positions.push(x, upperY, z);
+    normals.push(0, 1, 0);
+    uvs.push((x - center[0]) / 20 + 0.5, (z - center[1]) / 20 + 0.5);
+  });
+  triangulatePolygon(upperRing).forEach((index) => indices.push(topBase + index));
+
+  return {
+    positions: new Float32Array(positions),
+    normals: new Float32Array(normals),
+    uvs: new Float32Array(uvs),
+    indices: new Uint16Array(indices),
+  };
+}
+
 function initMap(renderer) {
   const map = {
     bounds: { ...INITIAL_MAP_BOUNDS },
@@ -267,6 +334,7 @@ function initMap(renderer) {
       lake: null,
       paths: null,
       buildings: [],
+      hanokRoofs: [],
     },
     textures: {
       grass: renderer.createCheckerTexture('#668f43', '#759f4e'),
@@ -295,6 +363,12 @@ function initMap(renderer) {
           feature,
           mesh: renderer.createMesh(createBuildingMeshData(feature)),
           material: getBuildingMaterial(feature),
+        }));
+      map.meshes.hanokRoofs = data.buildings
+        .filter(isRepresentativeHanok)
+        .map((feature) => ({
+          feature,
+          mesh: renderer.createMesh(createHanokRoofMeshData(feature)),
         }));
       map.dataLoaded = true;
     })
@@ -352,6 +426,20 @@ function drawMap(renderer, map) {
       building.mesh,
       identity(),
       building.material
+    );
+  });
+
+  map.meshes.hanokRoofs.forEach((roof) => {
+    renderer.drawMesh(
+      roof.mesh,
+      identity(),
+      {
+        baseColor: [0.16, 0.19, 0.18],
+        ambient: 0.8,
+        diffuse: 0.78,
+        specular: 0.28,
+        shininess: 24,
+      }
     );
   });
 }
