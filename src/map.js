@@ -119,6 +119,50 @@ function getPathWidth(feature) {
   }
 }
 
+function isPointInsidePolygon([x, z], ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, zi] = ring[i];
+    const [xj, zj] = ring[j];
+    const crosses = ((zi > z) !== (zj > z))
+      && x < (xj - xi) * (z - zi) / (zj - zi) + xi;
+    if (crosses) inside = !inside;
+  }
+  return inside;
+}
+
+function createTreePlacements(data, lakeRing) {
+  const parkRing = data.parkBoundary[0].coordinates[0];
+  const center = parkRing.reduce(
+    (sum, [x, z]) => [sum[0] + x / parkRing.length, sum[1] + z / parkRing.length],
+    [0, 0]
+  );
+  const buildingPoints = data.buildings.flatMap((feature) => feature.coordinates[0]);
+  const pathPoints = data.paths.flatMap((feature) =>
+    feature.geometryType === 'Polygon' ? feature.coordinates.flat() : feature.coordinates
+  );
+  const placements = [];
+  const isFarEnoughFrom = (point, points, minimum) => points.every(([x, z]) =>
+    Math.hypot(point[0] - x, point[1] - z) >= minimum);
+  const addCandidate = ([x, z], inwardRatio) => {
+    const point = [
+      x + (center[0] - x) * inwardRatio,
+      z + (center[1] - z) * inwardRatio,
+    ];
+    if (!isPointInsidePolygon(point, parkRing)) return;
+    if (isPointInsidePolygon(point, lakeRing)) return;
+    if (!isFarEnoughFrom(point, buildingPoints, 7.0)) return;
+    if (!isFarEnoughFrom(point, pathPoints, 2.8)) return;
+    if (!isFarEnoughFrom(point, placements, 7.5)) return;
+    placements.push(point);
+  };
+
+  // 공원 외곽 두 줄을 서로 다른 간격으로 샘플링한다.
+  for (let i = 0; i < parkRing.length - 1; i += 2) addCandidate(parkRing[i], 0.07);
+  for (let i = 1; i < parkRing.length - 1; i += 4) addCandidate(parkRing[i], 0.16);
+  return placements;
+}
+
 // OSM의 중심선 좌표를 좌우로 넓혀 폭이 있는 띠 형태 Mesh로 만든다.
 // 교차로나 복잡한 접합부는 다음 단계에서 다듬고, 여기서는 선분별 사각형을 사용한다.
 function createPathMeshData(pathFeatures) {
@@ -335,12 +379,15 @@ function initMap(renderer) {
       paths: null,
       buildings: [],
       hanokRoofs: [],
+      treeTrunk: renderer.createMesh(createCylinder(10)),
+      treeCrown: renderer.createMesh(createSphere(8, 10)),
     },
     textures: {
       grass: renderer.createCheckerTexture('#668f43', '#759f4e'),
     },
     dataLoaded: false,
     loadError: null,
+    trees: [],
   };
 
   fetch(DEOKJIN_MAP_DATA_URL)
@@ -370,6 +417,7 @@ function initMap(renderer) {
           feature,
           mesh: renderer.createMesh(createHanokRoofMeshData(feature)),
         }));
+      map.trees = createTreePlacements(data, lake.coordinates[0]);
       map.dataLoaded = true;
     })
     .catch((error) => {
@@ -439,6 +487,27 @@ function drawMap(renderer, map) {
         diffuse: 0.78,
         specular: 0.28,
         shininess: 24,
+      }
+    );
+  });
+
+  map.trees.forEach(([x, z], index) => {
+    const trunkHeight = 2.6 + (index % 3) * 0.22;
+    const crownRadius = 1.55 + (index % 4) * 0.1;
+    renderer.drawMesh(
+      map.meshes.treeTrunk,
+      multiply(translation(x, trunkHeight * 0.5, z), scaling(0.25, trunkHeight * 0.5, 0.25)),
+      { baseColor: [0.36, 0.22, 0.12], specular: 0.04 }
+    );
+    renderer.drawMesh(
+      map.meshes.treeCrown,
+      multiply(
+        translation(x, trunkHeight + crownRadius * 0.72, z),
+        scaling(crownRadius, crownRadius * 1.08, crownRadius)
+      ),
+      {
+        baseColor: index % 2 === 0 ? [0.22, 0.52, 0.22] : [0.18, 0.45, 0.2],
+        specular: 0.05,
       }
     );
   });
