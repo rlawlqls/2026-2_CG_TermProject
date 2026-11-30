@@ -5,6 +5,7 @@
 // 계약: getCamera(mode, drone, bounds, aspect, dt) → { eye, view, projection }
 //   mode: 'overview' (전체 시점) | 'follow' (드론 추적 시점)
 // dt는 초 단위. 생략하면 기존 호출 방식처럼 즉시 드론 후방으로 맞춥니다.
+// 줌: updateCameraZoom(keys, mode, dt) 를 매 프레임 호출, resetCameraZoom() 으로 초기화.
 // ============================================================================
 
 const CAMERA_NEAR = 0.5;
@@ -25,6 +26,50 @@ const FOLLOW_CAMERA = Object.freeze({
 const followState = {
   yaw: null,
 };
+
+// ---- 줌 (+ / - 키) ----
+// 줌 = 카메라를 바라보는 점(target) 쪽으로 당기거나 미는 것 (dolly).
+//   eye = target + (원래 eye − target) × distanceScale
+// 시선 방향은 그대로이고 거리만 바뀌므로 View 행렬만 달라집니다.
+// (시야각을 좁히는 방식은 Projection 행렬이 바뀌며, 화면 위쪽 하늘이 잘려 나가서 쓰지 않음)
+// distanceScale 1 = 기본 거리, 작을수록 가까움. 화면에 보이는 배율은 1 / distanceScale.
+const CAMERA_ZOOM = Object.freeze({
+  inKeys: ['Equal', 'NumpadAdd'],          // = (+) 키
+  outKeys: ['Minus', 'NumpadSubtract'],    // - 키
+  speed: Math.LN2,                         // 1초 누르면 거리 ½배 (또는 2배)
+  limits: {
+    overview: { min: 0.2, max: 1.0 },      // 최대 5배 가까이
+    follow: { min: 0.6, max: 1.5 },        // 너무 가까우면 드론이 화면 아래로 잘림
+  },
+});
+
+const zoomState = {
+  overview: 1,
+  follow: 1,
+};
+
+function resetCameraZoom() {
+  zoomState.overview = 1;
+  zoomState.follow = 1;
+}
+
+// 키를 누르고 있는 동안 매 프레임 호출. 곱셈(지수)으로 바꿔서 어느 거리에서나 체감 속도가 같습니다.
+function updateCameraZoom(keys, mode, dt) {
+  const key = mode === 'follow' ? 'follow' : 'overview';
+  const zoomIn = CAMERA_ZOOM.inKeys.some((code) => keys.has(code));
+  const zoomOut = CAMERA_ZOOM.outKeys.some((code) => keys.has(code));
+  const direction = Number(zoomOut) - Number(zoomIn);   // 줌인이면 거리 감소(-1)
+  if (direction === 0) return;
+
+  const { min, max } = CAMERA_ZOOM.limits[key];
+  const scaled = zoomState[key] * Math.exp(direction * CAMERA_ZOOM.speed * dt);
+  zoomState[key] = Math.min(max, Math.max(min, scaled));
+}
+
+// HUD 표시용 배율 (예: 2.5 → "x2.5")
+function getCameraZoom(mode) {
+  return 1 / zoomState[mode === 'follow' ? 'follow' : 'overview'];
+}
 
 function resetCameraSmoothing() {
   followState.yaw = null;
@@ -85,6 +130,10 @@ function getCamera(mode, drone, bounds, aspect, dt) {
     target = [centerX, size * 0.05, centerZ - size * 0.1];
   }
 
+  // 줌: target 에서 eye 까지의 벡터 길이만 distanceScale 배로 바꿉니다.
+  const distanceScale = zoomState[mode === 'follow' ? 'follow' : 'overview'];
+  eye = eye.map((value, i) => target[i] + (value - target[i]) * distanceScale);
+
   return {
     eye,
     view: lookAt(eye, target, [0, 1, 0]),
@@ -94,3 +143,6 @@ function getCamera(mode, drone, bounds, aspect, dt) {
 
 window.getCamera = getCamera;
 window.resetCameraSmoothing = resetCameraSmoothing;
+window.updateCameraZoom = updateCameraZoom;
+window.resetCameraZoom = resetCameraZoom;
+window.getCameraZoom = getCameraZoom;

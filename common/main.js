@@ -80,6 +80,7 @@
       onReset: () => {
         resetDrone(drone);
         resetCameraSmoothing();
+        resetCameraZoom();
       },
     });
 
@@ -105,6 +106,7 @@
       // 갱신
       updateDrone(drone, input.keys, dt, map.bounds);
       if (state.snowEnabled) updateSnow(snow, dt, drone.position);
+      updateCameraZoom(input.keys, state.cameraMode, dt);   // + / - 키 줌 (C)
 
       const camera = getCamera(state.cameraMode, drone, map.bounds, canvas.width / canvas.height, dt);
       const lighting = getLightingAt(state.timeOfDay);
@@ -126,7 +128,7 @@
       // HUD
       const p = drone.position.map((v) => v.toFixed(1)).join(', ');
       status.textContent =
-        `FPS ${fps.toFixed(0)} | 시점: ${state.cameraMode} | ` +
+        `FPS ${fps.toFixed(0)} | 시점: ${state.cameraMode} (줌 x${getCameraZoom(state.cameraMode).toFixed(1)}) | ` +
         `${formatHours(state.timeOfDay)} ${getTimeLabel(state.timeOfDay)} | 눈: ${state.snowEnabled ? 'ON' : 'OFF'} | ` +
         `탐조등: ${state.spotlightEnabled ? 'ON' : 'OFF'} | 드론: (${p})`;
 
