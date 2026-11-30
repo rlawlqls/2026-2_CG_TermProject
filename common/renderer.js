@@ -73,6 +73,7 @@ function createRenderer(gl) {
     'uBeamMode', 'uBeamSoft', 'uOpacity',
     'uSpotEnabled', 'uSpotPosition', 'uSpotDirection',
     'uSpotCosInner', 'uSpotCosOuter', 'uSpotRange', 'uSpotColor',
+    'uSpotShadowEnabled', 'uSpotShadowMatrix', 'uSpotShadowMap', 'uSpotShadowNearFar', 'uSpotShadowTexel',
     'uLampCount', 'uLampPositions', 'uLampColor', 'uLampIntensity', 'uLampRadius', 'uLampRange',
     'uBridgeLightCount', 'uBridgeLights', 'uBridgeLightColor', 'uBridgeLightIntensity',
     'uBridgeLightRadius', 'uBridgeLightRange', 'uDecalFade',
@@ -81,6 +82,88 @@ function createRenderer(gl) {
   uniformNames.forEach((name) => {
     u[name] = gl.getUniformLocation(program, name);
   });
+
+  // ---- 깊이 패스 (C): 탐조등 Shadow Map · 카메라 Scene Depth 공용 ------------------
+  // WEBGL_depth_texture 로 깊이를 텍스처에 그립니다. 지원하지 않으면 depthSupported = false 이고
+  // 탐조등은 그림자·장면 깊이 없이 그립니다.
+  const depthTextureExt = gl.getExtension('WEBGL_depth_texture');
+  const depthProgram = createProgram(DEPTH_VERTEX_SHADER, DEPTH_FRAGMENT_SHADER);
+  const depthAttrib = gl.getAttribLocation(depthProgram, 'aPosition');
+  const depthUniforms = {
+    model: gl.getUniformLocation(depthProgram, 'uModelMatrix'),
+    viewProjection: gl.getUniformLocation(depthProgram, 'uViewProjectionMatrix'),
+  };
+  let depthMode = false;   // true 인 동안 drawMesh 는 불투명 메시의 깊이만 그림
+
+  // 깊이 텍스처 + (호환용) 색 렌더버퍼를 붙인 Framebuffer. 크기가 같으면 기존 대상을 그대로 씁니다.
+  function createDepthTarget(width, height, previous = null) {
+    if (!depthTextureExt) return null;
+    if (previous && previous.width === width && previous.height === height) return previous;
+    if (previous) {
+      gl.deleteFramebuffer(previous.framebuffer);
+      gl.deleteTexture(previous.texture);
+      gl.deleteRenderbuffer(previous.color);
+    }
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT, width, height, 0,
+      gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const color = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, color);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA4, width, height);
+    const framebuffer = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, texture, 0);
+    const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+    if (!complete) {
+      gl.deleteFramebuffer(framebuffer);
+      gl.deleteTexture(texture);
+      gl.deleteRenderbuffer(color);
+      return null;
+    }
+    return { framebuffer, texture, color, width, height };
+  }
+
+  // target 에 viewProjection 시점의 깊이를 그립니다. drawScene() 안의 renderer.drawMesh 호출이
+  // 깊이 전용 셰이더로 바뀌고, 투명·빛 효과 메시(opacity < 1, beam)는 건너뜁니다.
+  // polygonOffset: Shadow Map 에서 표면이 자기 그림자를 받는 얼룩(shadow acne)을 줄입니다.
+  function renderDepth(target, viewProjection, drawScene, options = {}) {
+    if (!target) return;
+    const viewport = gl.getParameter(gl.VIEWPORT);
+    const program = gl.getParameter(gl.CURRENT_PROGRAM);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+    gl.viewport(0, 0, target.width, target.height);
+    gl.colorMask(false, false, false, false);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(true);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    if (options.polygonOffset) {
+      gl.enable(gl.POLYGON_OFFSET_FILL);
+      gl.polygonOffset(options.polygonOffset[0], options.polygonOffset[1]);
+    }
+    gl.useProgram(depthProgram);
+    gl.uniformMatrix4fv(depthUniforms.viewProjection, false, viewProjection);
+    // 다른 셰이더가 켜 둔 normal·uv 배열이 남아 있으면 크기 검사에 걸릴 수 있어 위치 외에는 끕니다.
+    for (let i = 0; i < 8; i++) if (i !== depthAttrib) gl.disableVertexAttribArray(i);
+    depthMode = true;
+    try {
+      drawScene();
+    } finally {
+      depthMode = false;
+      gl.disable(gl.POLYGON_OFFSET_FILL);
+      gl.colorMask(true, true, true, true);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+      gl.useProgram(program);
+    }
+  }
 
   // ---- 하늘 (C): 화면 전체 삼각형 + 하늘 셰이더 -----------------------------
   // 사각형(삼각형 2개) 대신 화면을 넘치게 덮는 큰 삼각형 1개를 씁니다.
@@ -291,12 +374,40 @@ function createRenderer(gl) {
       gl.uniform1f(u.uSpotRange, spotlight.range);
       gl.uniform3fv(u.uSpotColor, spotlight.color);
     }
+    // 탐조등 그림자 (spotlight.shadow 는 src/spotlight.js 의 renderSpotlightDepth 가 채움)
+    const shadow = spotlight.enabled ? spotlight.shadow : null;
+    gl.uniform1i(u.uSpotShadowEnabled, shadow ? 1 : 0);
+    if (shadow) bindSpotShadow(u, shadow);
 
     setLampLights(lampLights, camera.eye);
     setBridgeLights(bridgeLights);
   }
 
+  // 탐조등 그림자 uniform 을 현재 program 에 설정합니다. Shadow Map 은 텍스처 unit 3 에 둡니다.
+  // (unit 0 은 재질 텍스처, 0~2 는 수면이 사용) 수면·빛기둥 셰이더도 같은 함수로 설정합니다.
+  const SPOT_SHADOW_UNIT = 3;
+  function bindSpotShadow(uniforms, shadow) {
+    gl.activeTexture(gl.TEXTURE0 + SPOT_SHADOW_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, shadow.texture);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(uniforms.uSpotShadowMap, SPOT_SHADOW_UNIT);
+    gl.uniformMatrix4fv(uniforms.uSpotShadowMatrix, false, shadow.matrix);
+    gl.uniform2f(uniforms.uSpotShadowNearFar, shadow.near, shadow.far);
+    gl.uniform1f(uniforms.uSpotShadowTexel, 1 / shadow.size);
+  }
+
   function drawMesh(mesh, modelMatrix, material = {}) {
+    if (depthMode) {
+      // 깊이 패스: 불투명 메시의 위치만 그림 (투명·빛 효과는 빛을 가리지 않음)
+      if ((material.opacity !== undefined && material.opacity < 1) || material.beam) return;
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.position);
+      gl.enableVertexAttribArray(depthAttrib);
+      gl.vertexAttribPointer(depthAttrib, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.index);
+      gl.uniformMatrix4fv(depthUniforms.model, false, modelMatrix);
+      gl.drawElements(gl.TRIANGLES, mesh.indexCount, gl.UNSIGNED_SHORT, 0);
+      return;
+    }
     const m = { ...DEFAULT_MATERIAL, ...material };
 
     bindAttribute(mesh.position, attribs.position, 3);
@@ -358,6 +469,10 @@ function createRenderer(gl) {
     drawSky,
     beginFrame,
     drawMesh,
+    createDepthTarget,   // 탐조등 Shadow Map · Scene Depth 용 깊이 Framebuffer
+    renderDepth,
+    bindSpotShadow,
+    depthSupported: Boolean(depthTextureExt),
     getViewProjectionMatrix: () => viewProjectionMatrix,
     // 가로등 예: emissive: LAMP_COLOR.map((c) => c * renderer.getLighting().lampEmissive)
     getLighting: () => frameLighting,

@@ -143,6 +143,17 @@
         return;
       }
 
+      // 탐조등이 켜져 있으면 먼저 깊이 패스 두 개를 그립니다 (B·C, src/spotlight.js)
+      //   Shadow Map : 탐조등 시점의 불투명 물체 (드론 자신은 제외)
+      //   Scene Depth: 카메라 시점의 불투명 물체 (빛기둥이 물체 깊이까지만 산란광을 더함)
+      renderSpotlightDepth(renderer, spotlight, camera,
+        () => { drawMap(renderer, map); drawIsland(renderer, island, map); },
+        () => {
+          drawMap(renderer, map);
+          drawIsland(renderer, island, map);
+          if (state.cameraMode !== 'firstPerson') drawDrone(renderer, drone);
+        });
+
       // 다리 등갓·발밑 조명 중 카메라에서 가까운 것을 실제 점광원으로 (C, bridge.js)
       const bridgeLights = getBridgeLights(getBridgeLightGroups(map), lighting, camera.eye);
       renderer.beginFrame(camera, lighting, spotlight, lampLights, bridgeLights);

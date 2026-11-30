@@ -199,6 +199,9 @@ const WATER_FRAGMENT_SHADER = `
   uniform vec3 uSpotColor;
   uniform float uSpotRange;
   uniform vec2 uSpotAngles;
+  uniform bool uSpotShadowEnabled;   // 탐조등 그림자 (common/shaders.js 의 SPOT_SHADOW_GLSL 공용)
+  uniform mat4 uSpotShadowMatrix;
+  ${SPOT_SHADOW_GLSL}
   varying vec3 vPosition;
   varying vec3 vShore;
   varying vec2 vUV;
@@ -275,6 +278,8 @@ const WATER_FRAGMENT_SHADER = `
       if(d>0.001 && d<uSpotRange) {
         vec3 ray=delta/d;
         float cone=smoothstep(uSpotAngles.y,uSpotAngles.x,dot(ray,normalize(uSpotDirection)));
+        if(uSpotShadowEnabled && cone>0.0)
+          cone*=spotShadow(uSpotShadowMatrix*vec4(vPosition,1.0),dot(delta,normalize(uSpotDirection)),0.12,true);
         float f=d/uSpotRange;
         float fade=2.0/(1.0+10.0*f*f)*(1.0-smoothstep(0.8,1.0,f));
         vec3 S=-ray;
@@ -419,6 +424,7 @@ function initWater(renderer,lakeData,surfaceData=null) {
     'uWaterColor','uLampPositions[0]','uLampCount','uLampStrength',
     'uEye','uLightDirection','uLightColor','uAmbient','uDiffuse',
     'uSpotEnabled','uSpotPosition','uSpotDirection','uSpotColor','uSpotRange','uSpotAngles',
+    'uSpotShadowEnabled','uSpotShadowMatrix','uSpotShadowMap','uSpotShadowNearFar','uSpotShadowTexel',
     'uRipple','uNormalMap','uEnvironment',
     'uBridgeLights[0]','uBridgeLightCount','uBridgeLightStrength','uBridgeLightSpecular','uBridgeLightShininess',
     'uBridgeLightColor'].forEach(name=>uniforms[name]=gl.getUniformLocation(program,name));
@@ -488,6 +494,10 @@ function drawWater(renderer,map,camera,lighting,spotlight,time) {
     gl.uniform3fv(u.uLightColor,lighting.color);
     gl.uniform3fv(u.uAmbient,lighting.skyAmbient.map(v=>Math.pow(v,2.2)*lighting.ambient));
     gl.uniform1i(u.uSpotEnabled,spotlight.enabled?1:0);
+    // 탐조등 그림자: Shadow Map 은 unit 3 (수면 텍스처 unit 0~2 보다 먼저 묶음)
+    const spotShadow=spotlight.enabled?spotlight.shadow:null;
+    gl.uniform1i(u.uSpotShadowEnabled,spotShadow?1:0);
+    if(spotShadow) renderer.bindSpotShadow(u,spotShadow);
     if(spotlight.enabled) {
       gl.uniform3fv(u.uSpotPosition,spotlight.position); gl.uniform3fv(u.uSpotDirection,spotlight.direction);
       gl.uniform3fv(u.uSpotColor,spotlight.color); gl.uniform1f(u.uSpotRange,spotlight.range);

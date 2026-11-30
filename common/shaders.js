@@ -7,6 +7,59 @@
 // WebGL 1 (GLSL ES 1.00) 기준.
 // ============================================================================
 
+// ---- 탐조등 그림자 조회 (C) ----------------------------------------------------
+// 탐조등 위치에서 탐조등 방향으로 그린 깊이 텍스처(Shadow Map)를 지면·물체(Phong), 수면(water.js),
+// 빛기둥(spotlight.js) 셰이더가 함께 씁니다. 깊이 텍스처 값은 원근 투영의 비선형 깊이이므로
+// 탐조등 축 방향 거리(선형 깊이)로 되돌린 뒤, 조회하는 점의 축 방향 거리와 비교합니다.
+//   lit = 1  : 그 점과 탐조등 사이에 가리는 물체가 없음
+//   lit = 0  : 그림자
+// clip 은 uSpotShadowMatrix(탐조등 View-Projection) × world 위치입니다.
+const SPOT_SHADOW_GLSL = `
+  #ifdef GL_FRAGMENT_PRECISION_HIGH
+  uniform highp sampler2D uSpotShadowMap;
+  #else
+  uniform sampler2D uSpotShadowMap;
+  #endif
+  uniform vec2 uSpotShadowNearFar;
+  uniform float uSpotShadowTexel;
+  float spotShadowLinearDepth(float depth) {
+    float n = uSpotShadowNearFar.x;
+    float f = uSpotShadowNearFar.y;
+    float z = depth * 2.0 - 1.0;
+    return 2.0 * n * f / (f + n - z * (f - n));
+  }
+  float spotShadowTap(vec2 uv, float depth, float bias) {
+    return step(depth - bias, spotShadowLinearDepth(texture2D(uSpotShadowMap, uv).r));
+  }
+  // soft = true 이면 2×2 PCF 로 그림자 경계를 부드럽게 (지면·물체용)
+  float spotShadow(vec4 clip, float depth, float bias, bool soft) {
+    if (clip.w <= 0.0) return 1.0;
+    vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
+    if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 1.0;
+    if (!soft) return spotShadowTap(uv, depth, bias);
+    float o = uSpotShadowTexel * 1.5;
+    return 0.25 * (spotShadowTap(uv + vec2(-o, -o), depth, bias) + spotShadowTap(uv + vec2(o, -o), depth, bias)
+                 + spotShadowTap(uv + vec2(-o, o), depth, bias) + spotShadowTap(uv + vec2(o, o), depth, bias));
+  }
+`;
+
+// ---- 깊이 전용 셰이더 (C) --------------------------------------------------------
+// 탐조등 Shadow Map 과 카메라 Scene Depth 를 만들 때 renderer.renderDepth 가 씁니다. 색은 쓰지 않습니다.
+const DEPTH_VERTEX_SHADER = `
+  attribute vec3 aPosition;
+  uniform mat4 uModelMatrix;
+  uniform mat4 uViewProjectionMatrix;
+  void main() {
+    gl_Position = uViewProjectionMatrix * uModelMatrix * vec4(aPosition, 1.0);
+  }
+`;
+const DEPTH_FRAGMENT_SHADER = `
+  precision mediump float;
+  void main() {
+    gl_FragColor = vec4(1.0);
+  }
+`;
+
 const PHONG_VERTEX_SHADER = `
   attribute vec3 aPosition;
   attribute vec3 aNormal;
@@ -15,14 +68,17 @@ const PHONG_VERTEX_SHADER = `
   uniform mat4 uModelMatrix;
   uniform mat4 uViewProjectionMatrix;
   uniform mat3 uNormalMatrix;   // Model Matrix 3×3의 역전치 (비균일 스케일 대응)
+  uniform mat4 uSpotShadowMatrix;   // 탐조등 View-Projection (그림자 조회용)
 
   varying vec3 vWorldPosition;
   varying vec3 vNormal;
   varying vec2 vTexCoord;
+  varying vec4 vSpotShadowCoord;
 
   void main() {
     vec4 worldPosition = uModelMatrix * vec4(aPosition, 1.0);
     vWorldPosition = worldPosition.xyz;
+    vSpotShadowCoord = uSpotShadowMatrix * worldPosition;
     vNormal = uNormalMatrix * aNormal;
     vTexCoord = aTexCoord;
     gl_Position = uViewProjectionMatrix * worldPosition;
@@ -64,6 +120,8 @@ const PHONG_FRAGMENT_SHADER = `
   uniform float uSpotCosOuter;
   uniform float uSpotRange;
   uniform vec3 uSpotColor;
+  uniform bool uSpotShadowEnabled;
+  ${SPOT_SHADOW_GLSL}
 
   // ---- 가로등 점광원 (C) ----
   // 가로등마다 유리구 위치에서 사방으로 빛이 퍼지는 점광원(Point Light)입니다.
@@ -95,6 +153,7 @@ const PHONG_FRAGMENT_SHADER = `
   varying vec3 vWorldPosition;
   varying vec3 vNormal;
   varying vec2 vTexCoord;
+  varying vec4 vSpotShadowCoord;
 
   // ---- 감마 보정 (C) ----
   // 모니터에 보이는 색(sRGB)은 밝기에 대해 비선형입니다. 값 0.5는 실제 빛 세기의 약 22%입니다.
@@ -237,6 +296,12 @@ const PHONG_FRAGMENT_SHADER = `
                                 dot(normalize(uSpotDirection), coneDirection));
         float distanceFade = 2.0 * spotDistanceFalloff(distanceToLight / uSpotRange);
         vec3 spotL = -coneDirection;
+        // 탐조등 그림자: 탐조등 축 방향 거리로 Shadow Map 과 비교 (빛을 비스듬히 받는 면일수록 bias 를 키움)
+        if (uSpotShadowEnabled && cone > 0.0) {
+          float lightDepth = dot(lightToSurface, normalize(uSpotDirection));
+          float bias = 0.05 + 0.004 * lightDepth + 0.2 * (1.0 - max(dot(N, spotL), 0.0));
+          cone *= spotShadow(vSpotShadowCoord, lightDepth, bias, true);
+        }
         float spotDiffuse = uMatDiffuse * max(dot(N, spotL), 0.0);
         float spotSpecular = 0.0;
         if (spotDiffuse > 0.0) {
