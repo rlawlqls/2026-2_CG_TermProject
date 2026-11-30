@@ -433,6 +433,7 @@ function initMap(renderer) {
     },
     textures: {
       grass: renderer.createCheckerTexture('#668f43', '#759f4e'),
+      path: renderer.createCheckerTexture('#b9aa8b', '#a99b80'),
     },
     dataLoaded: false,
     loadError: null,
@@ -443,6 +444,9 @@ function initMap(renderer) {
 
   renderer.loadTexture('assets/textures/grass-lowpoly.png', { repeat: true })
     .then((texture) => { map.textures.grass = texture; })
+    .catch((error) => console.warn(error.message));
+  renderer.loadTexture('assets/textures/path-lowpoly.png', { repeat: true })
+    .then((texture) => { map.textures.path = texture; })
     .catch((error) => console.warn(error.message));
 
   fetch(DEOKJIN_MAP_DATA_URL)
@@ -521,6 +525,7 @@ function drawMap(renderer, map) {
       translation(0, 0.04, 0),
       {
         baseColor: [0.68, 0.60, 0.47],
+        texture: map.textures.path,
         ambient: 0.9,
         diffuse: 0.85,
         specular: 0.08,
