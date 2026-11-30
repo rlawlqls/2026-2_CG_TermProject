@@ -23,6 +23,7 @@ function createInput(state, callbacks = {}) {
     switch (event.code) {
       case 'Digit1': state.cameraMode = 'overview'; break;
       case 'Digit2': state.cameraMode = 'follow'; break;
+      case 'Digit3': state.cameraMode = 'firstPerson'; break;
       case 'KeyN': state.isNight = !state.isNight; break;
       case 'KeyF': state.snowEnabled = !state.snowEnabled; break;
       case 'KeyL': state.spotlightEnabled = !state.spotlightEnabled; break;

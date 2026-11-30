@@ -121,7 +121,8 @@
       renderer.drawSky(camera, lighting);   // 하늘 그라데이션·해·달·별 (C)
       renderer.beginFrame(camera, lighting, spotlight);
       drawMap(renderer, map);
-      drawDrone(renderer, drone);
+      // 1인칭 시점에서는 카메라가 드론 코 앞에 있어 몸체·로터가 화면을 가리므로 드론을 그리지 않음 (C)
+      if (state.cameraMode !== 'firstPerson') drawDrone(renderer, drone);
       drawSpotlightBeam(renderer, drone, spotlight);
       if (state.snowEnabled) drawSnow(renderer, snow, camera.view, camera.projection);
 

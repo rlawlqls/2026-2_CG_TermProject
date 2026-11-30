@@ -3,7 +3,7 @@
 // ============================================================================
 // 카메라 / 시점 전환 (담당: C)
 // 계약: getCamera(mode, drone, bounds, aspect, dt) → { eye, view, projection }
-//   mode: 'overview' (전체 시점) | 'follow' (드론 추적 시점)
+//   mode: 'overview' (전체 시점) | 'follow' (드론 추적 시점) | 'firstPerson' (드론 1인칭 시점)
 // dt는 초 단위. 생략하면 기존 호출 방식처럼 즉시 드론 후방으로 맞춥니다.
 // 줌: updateCameraZoom(keys, mode, dt) 를 매 프레임 호출, resetCameraZoom() 으로 초기화.
 // ============================================================================
@@ -30,39 +30,55 @@ const FOLLOW_CAMERA = Object.freeze({
   snapAngle: 0.002,       // rad 이내면 목표 각도로 정확히 맞춤
 });
 
+// 1인칭 시점: 드론 코 앞에 달린 카메라 (드론 local 좌표, 전방이 -Z)
+// 짐벌 방식 — 드론의 위치와 yaw(좌우 회전)만 따라가고, 이동할 때 생기는 pitch·roll 기울기와
+// 호버링 흔들림은 무시해서 화면이 수평으로 안정적입니다.
+const FIRST_PERSON_CAMERA = Object.freeze({
+  offset: [0, 0, -1.0],   // 코(-0.88)보다 조금 앞
+  tiltDownDeg: 5,         // 시선을 수평보다 5° 아래로 → 화면 위쪽 약 17.5°가 하늘
+  near: 0.1,              // 건물·땅에 가까이 붙어도 잘리지 않게 near 를 줄임
+});
+
 const followState = {
   yaw: null,
 };
 
 // ---- 줌 (+ / - 키) ----
-// 줌 = 카메라를 바라보는 점(target) 쪽으로 당기거나 미는 것 (dolly).
-//   eye = target + (원래 eye − target) × distanceScale
-// 시선 방향은 그대로이고 거리만 바뀌므로 View 행렬만 달라집니다.
-// (시야각을 좁히는 방식은 Projection 행렬이 바뀌며, 화면 위쪽 하늘이 잘려 나가서 쓰지 않음)
-// distanceScale 1 = 기본 거리, 작을수록 가까움. 화면에 보이는 배율은 1 / distanceScale.
+// 시점마다 zoomScale(1 = 기본, 작을수록 확대)을 따로 저장합니다. 화면 배율은 1 / zoomScale.
+// 전체·추적 시점: 카메라를 target 쪽으로 당김 (dolly) → View 행렬이 바뀜
+//   eye = target + (원래 eye − target) × zoomScale
+//   (시야각을 좁히면 시선이 아래를 향한 이 시점들에서는 화면 위쪽 하늘이 잘려서 쓰지 않음)
+// 1인칭 시점: 시야각(FOV)을 좁힘 (망원 렌즈) → Projection 행렬이 바뀜
+//   tan(FOV/2) = tan(45°/2) × zoomScale
+//   (카메라를 앞으로 당기면 드론보다 앞에 떠 있게 되어 1인칭이 아니게 됨)
 const CAMERA_ZOOM = Object.freeze({
   inKeys: ['Equal', 'NumpadAdd'],          // = (+) 키
   outKeys: ['Minus', 'NumpadSubtract'],    // - 키
-  speed: Math.LN2,                         // 1초 누르면 거리 ½배 (또는 2배)
+  speed: Math.LN2,                         // 1초 누르면 배율 2배 (또는 ½배)
   limits: {
     overview: { min: 0.2, max: 1.0 },      // 최대 5배 가까이
     follow: { min: 0.6, max: 1.5 },        // 너무 가까우면 드론이 화면 아래로 잘림
+    firstPerson: { min: 0.25, max: 1.0 },  // 최대 4배 (시야각 45° → 약 11.8°)
   },
 });
 
 const zoomState = {
   overview: 1,
   follow: 1,
+  firstPerson: 1,
 };
 
+function zoomKey(mode) {
+  return mode in zoomState ? mode : 'overview';
+}
+
 function resetCameraZoom() {
-  zoomState.overview = 1;
-  zoomState.follow = 1;
+  Object.keys(zoomState).forEach((key) => { zoomState[key] = 1; });
 }
 
 // 키를 누르고 있는 동안 매 프레임 호출. 곱셈(지수)으로 바꿔서 어느 거리에서나 체감 속도가 같습니다.
 function updateCameraZoom(keys, mode, dt) {
-  const key = mode === 'follow' ? 'follow' : 'overview';
+  const key = zoomKey(mode);
   const zoomIn = CAMERA_ZOOM.inKeys.some((code) => keys.has(code));
   const zoomOut = CAMERA_ZOOM.outKeys.some((code) => keys.has(code));
   const direction = Number(zoomOut) - Number(zoomIn);   // 줌인이면 거리 감소(-1)
@@ -75,7 +91,7 @@ function updateCameraZoom(keys, mode, dt) {
 
 // HUD 표시용 배율 (예: 2.5 → "x2.5")
 function getCameraZoom(mode) {
-  return 1 / zoomState[mode === 'follow' ? 'follow' : 'overview'];
+  return 1 / zoomState[zoomKey(mode)];
 }
 
 function resetCameraSmoothing() {
@@ -86,7 +102,34 @@ function smoothingFactor(response, dt) {
   return 1 - Math.exp(-response * Math.max(0, Number.isFinite(dt) ? dt : 0));
 }
 
+// 드론 local 좌표계에 붙은 카메라. 드론 계층 구조(Root → Body, Arm …)에 카메라 노드를 하나 더 붙인 것과 같습니다.
+//   M_gimbal = T(드론 위치) × R_y(yaw)          ← pitch·roll·호버링은 넣지 않음 (짐벌)
+//   eye      = M_gimbal × (offset, 1)           ← w=1: 점이라 이동까지 적용
+//   forward  = M_gimbal × (0, -sin t, -cos t, 0) ← w=0: 방향이라 회전만 적용 (t = 아래로 기울인 각)
+function getFirstPersonCamera(drone, aspect) {
+  resetCameraSmoothing();   // 추적 시점으로 돌아갈 때 드론 뒤로 바로 맞춤
+  const gimbal = multiply(
+    translation(drone.position[0], drone.position[1], drone.position[2]),
+    rotationY(drone.yaw)
+  );
+  const tilt = FIRST_PERSON_CAMERA.tiltDownDeg * Math.PI / 180;
+  const eye = transformPoint(gimbal, FIRST_PERSON_CAMERA.offset);
+  const forward = transformDirection(gimbal, [0, -Math.sin(tilt), -Math.cos(tilt)]);
+  const target = eye.map((value, i) => value + forward[i]);
+
+  // FOV 줌: 화면 크기는 tan(FOV/2)에 비례하므로 tan 값을 zoomScale 배 하면 정확히 1/zoomScale 배 확대
+  const fovY = 2 * Math.atan(Math.tan(CAMERA_FOV_Y / 2) * zoomState.firstPerson);
+
+  return {
+    eye,
+    view: lookAt(eye, target, [0, 1, 0]),
+    projection: perspective(fovY, aspect, FIRST_PERSON_CAMERA.near, CAMERA_FAR),
+  };
+}
+
 function getCamera(mode, drone, bounds, aspect, dt) {
+  if (mode === 'firstPerson') return getFirstPersonCamera(drone, aspect);
+
   const projection = perspective(CAMERA_FOV_Y, aspect, CAMERA_NEAR, CAMERA_FAR);
   let eye;
   let target;
@@ -148,9 +191,9 @@ function getCamera(mode, drone, bounds, aspect, dt) {
     target = [centerX, 0, eyeZ - height / Math.tan(pitch)];
   }
 
-  // 줌: target 에서 eye 까지의 벡터 길이만 distanceScale 배로 바꿉니다.
-  const distanceScale = zoomState[mode === 'follow' ? 'follow' : 'overview'];
-  eye = eye.map((value, i) => target[i] + (value - target[i]) * distanceScale);
+  // 줌(dolly): target 에서 eye 까지의 벡터 길이만 zoomScale 배로 바꿉니다.
+  const zoomScale = zoomState[zoomKey(mode)];
+  eye = eye.map((value, i) => target[i] + (value - target[i]) * zoomScale);
 
   return {
     eye,

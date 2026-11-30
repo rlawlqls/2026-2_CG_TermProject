@@ -35,7 +35,8 @@ python -m http.server 8000
 | A / D | 왼쪽 / 오른쪽 평행 이동 |
 | Q / E | 좌회전 / 우회전 |
 | Space / Shift | 상승 / 하강 |
-| 1 / 2 | 전체 시점 / 드론 추적 시점 |
+| 1 / 2 / 3 | 전체 시점 / 드론 추적 시점 / 드론 1인칭 시점 |
+| + / - | 줌인 / 줌아웃 (누르고 있는 동안, R로 초기화) |
 | N | 정오 / 자정 전환 |
 | F | 눈 내림 ON/OFF |
 | L | 탐조등 ON/OFF |
@@ -65,7 +66,7 @@ src/                    # 담당자별 기능 코드 (HW2 tasks/ 대응)
   drone.js              # B: 드론 계층 모델링·이동
   bridge.js             # B: 임시 연못을 가로지르는 다리 모델
   spotlight.js          # B: 탐조등 (자유 기능)
-  camera.js             # C: 전체/추적 시점
+  camera.js             # C: 전체/추적/1인칭 시점, 줌
   lighting.js           # C: 조명·정오/자정 (자유 기능)
 assets/
   textures/             # 텍스처 이미지 (HW2 textures/ 대응)
