@@ -12,6 +12,13 @@ const CAMERA_NEAR = 0.5;
 const CAMERA_FAR = 1000;
 // 시야각(세로) 45°: 화면 위 끝은 시선보다 22.5° 위입니다.
 // 시선이 22.5° 넘게 아래를 향하면 지평선 위 하늘(해·달·별)이 화면에 들어오지 않습니다.
+const CAMERA_FOV_Y = Math.PI / 4;
+
+// 전체 시점: 내려다보는 각도(pitch)만 바꾸면 나머지 위치는 자동 계산됩니다.
+const OVERVIEW_CAMERA = Object.freeze({
+  pitchDeg: 22,       // 시선이 수평보다 22° 아래 (이전 구도는 약 16°)
+  heightRatio: 0.35,  // 카메라 높이 = 맵 크기 × 0.35 (크기 200 → 70)
+});
 const FOLLOW_CAMERA = Object.freeze({
   distance: 12,
   height: 3.5,            // 카메라를 드론보다 3.5 위에 두고
@@ -80,7 +87,7 @@ function smoothingFactor(response, dt) {
 }
 
 function getCamera(mode, drone, bounds, aspect, dt) {
-  const projection = perspective(Math.PI / 4, aspect, CAMERA_NEAR, CAMERA_FAR);
+  const projection = perspective(CAMERA_FOV_Y, aspect, CAMERA_NEAR, CAMERA_FAR);
   let eye;
   let target;
 
@@ -119,15 +126,26 @@ function getCamera(mode, drone, bounds, aspect, dt) {
     ];
   } else {
     resetCameraSmoothing();
-    // 맵 남쪽 바깥 높은 곳에서 맵 중심을 비스듬히 바라보는 고정 카메라.
+    // 맵 남쪽 바깥 높은 곳에서 맵을 비스듬히 내려다보는 고정 카메라.
     // 맵 크기에 비례해 위치를 정하므로 실제 지도로 맵이 커져도 같은 구도가 됩니다.
-    // 크기 200 기준: 높이 70, 중심에서 남쪽으로 190 → 시선이 약 16° 아래,
-    // 화면 아래쪽은 맵 전체, 위쪽 약 7°는 하늘입니다.
+    //   1) 높이 = size × heightRatio
+    //   2) 카메라 남쪽 거리: 화면 아래 끝 광선(pitch + 시야각/2)이 맵 남쪽 끝에 닿도록 계산
+    //      → pitch 를 바꿔도 맵 앞쪽이 잘리거나 빈 공간이 생기지 않음
+    //   3) target = 화면 중심 광선(pitch)이 땅(y=0)에 닿는 점. 줌은 이 점을 향해 다가감
+    // pitch 가 클수록 더 아래를 봅니다. 22.5° 이상이면 화면 위 끝도 지평선 아래라
+    // 하늘(해·달·별)이 보이지 않습니다.
     const centerX = (bounds.minX + bounds.maxX) / 2;
     const centerZ = (bounds.minZ + bounds.maxZ) / 2;
     const size = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ);
-    eye = [centerX, size * 0.35, centerZ + size * 0.95];
-    target = [centerX, size * 0.05, centerZ - size * 0.1];
+
+    const pitch = OVERVIEW_CAMERA.pitchDeg * Math.PI / 180;
+    const height = size * OVERVIEW_CAMERA.heightRatio;
+    const bottomRay = pitch + CAMERA_FOV_Y / 2;
+    const southEdge = centerZ + size / 2;
+    const eyeZ = southEdge + height / Math.tan(bottomRay);
+
+    eye = [centerX, height, eyeZ];
+    target = [centerX, 0, eyeZ - height / Math.tan(pitch)];
   }
 
   // 줌: target 에서 eye 까지의 벡터 길이만 distanceScale 배로 바꿉니다.
