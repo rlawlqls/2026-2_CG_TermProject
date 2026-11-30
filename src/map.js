@@ -441,6 +441,10 @@ function initMap(renderer) {
     bridgePath: [],
   };
 
+  renderer.loadTexture('assets/textures/grass-lowpoly.png', { repeat: true })
+    .then((texture) => { map.textures.grass = texture; })
+    .catch((error) => console.warn(error.message));
+
   fetch(DEOKJIN_MAP_DATA_URL)
     .then((response) => {
       if (!response.ok) throw new Error(`지도 데이터 로딩 실패: HTTP ${response.status}`);
