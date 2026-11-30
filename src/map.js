@@ -311,6 +311,36 @@ function isRepresentativeHanok(feature) {
   return feature.name === '연화정 도서관' || feature.name === '연지정';
 }
 
+function isLibraryGate(feature) {
+  return feature.building === 'roof' && feature.geometryType === 'Polygon';
+}
+
+function createLibraryGatePlacement(feature) {
+  const ring = feature.coordinates[0].slice(0, -1);
+  const center = ring.reduce(
+    (sum, [x, z]) => [sum[0] + x / ring.length, sum[1] + z / ring.length],
+    [0, 0]
+  );
+  let longestEdge = [1, 0];
+  let longestLength = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const [x0, z0] = ring[i];
+    const [x1, z1] = ring[(i + 1) % ring.length];
+    const edge = [x1 - x0, z1 - z0];
+    const length = Math.hypot(...edge);
+    if (length > longestLength) {
+      longestLength = length;
+      longestEdge = edge;
+    }
+  }
+  // 가장 긴 지붕 변을 문의 가로축(local X)으로 사용한다.
+  return {
+    x: center[0],
+    z: center[1],
+    yaw: Math.atan2(-longestEdge[1], longestEdge[0]),
+  };
+}
+
 // OSM 건물 외곽선을 위로 돌출하여 지붕 상판과 외벽을 만든다.
 // 세부 지붕·기둥·창문은 이후 단계에서 대표 건물에만 추가한다.
 function createBuildingMeshData(feature) {
@@ -504,6 +534,8 @@ function initMap(renderer) {
       buildings: [],
       windows: [],
       hanokRoofs: [],
+      gateRoofs: [],
+      gateCube: renderer.createMesh(createCube()),
       treeTrunk: renderer.createMesh(createCylinder(10)),
       treeCrown: renderer.createMesh(createSphere(8, 10)),
       bridgeDeck: null,
@@ -519,6 +551,7 @@ function initMap(renderer) {
     loadError: null,
     trees: [],
     lamps: [],
+    libraryGates: [],
   };
 
   renderer.loadTexture('assets/textures/grass-lowpoly.png', { repeat: true })
@@ -559,7 +592,7 @@ function initMap(renderer) {
       map.meshes.bridgeDeck = renderer.createMesh(bridgeMeshData.deck);
       map.meshes.bridgeRails = renderer.createMesh(bridgeMeshData.rails);
       map.meshes.buildings = data.buildings
-        .filter((feature) => feature.geometryType === 'Polygon')
+        .filter((feature) => feature.geometryType === 'Polygon' && !isLibraryGate(feature))
         .map((feature) => ({
           feature,
           mesh: renderer.createMesh(createBuildingMeshData(feature)),
@@ -574,6 +607,11 @@ function initMap(renderer) {
           feature,
           mesh: renderer.createMesh(createHanokRoofMeshData(feature)),
         }));
+      const gateFeatures = data.buildings.filter(isLibraryGate);
+      map.meshes.gateRoofs = gateFeatures.map((feature) =>
+        renderer.createMesh(createHanokRoofMeshData(feature))
+      );
+      map.libraryGates = gateFeatures.map(createLibraryGatePlacement);
       map.trees = createTreePlacements(data, lake.coordinates[0]);
       map.lamps = createLampPlacements(data, lake.coordinates[0], map.trees);
       map.dataLoaded = true;
@@ -658,6 +696,35 @@ function drawMap(renderer, map) {
     );
   });
 
+  map.libraryGates.forEach((gate) => {
+    const root = multiply(translation(gate.x, 0, gate.z), rotationY(gate.yaw));
+    const gateModel = (x, y, z, sx, sy, sz) => multiplyAll(
+      root,
+      translation(x, y, z),
+      scaling(sx, sy, sz)
+    );
+    const timber = {
+      baseColor: [0.42, 0.25, 0.11],
+      ambient: 0.8,
+      diffuse: 0.85,
+      specular: 0.12,
+      shininess: 14,
+    };
+    // 가운데 통행 공간을 비우고 양쪽 목재 기둥과 상부 들보만 배치한다.
+    [-0.98, 0.98].forEach((x) => {
+      renderer.drawMesh(
+        map.meshes.gateCube,
+        gateModel(x, 1.42, 0, 0.2, 1.42, 0.25),
+        timber
+      );
+    });
+    renderer.drawMesh(
+      map.meshes.gateCube,
+      gateModel(0, 2.68, 0, 1.28, 0.16, 0.28),
+      timber
+    );
+  });
+
   map.meshes.hanokRoofs.forEach((roof) => {
     renderer.drawMesh(
       roof.mesh,
@@ -668,6 +735,20 @@ function drawMap(renderer, map) {
         diffuse: 0.78,
         specular: 0.28,
         shininess: 24,
+      }
+    );
+  });
+
+  map.meshes.gateRoofs.forEach((roof) => {
+    renderer.drawMesh(
+      roof,
+      identity(),
+      {
+        baseColor: [0.13, 0.16, 0.15],
+        ambient: 0.82,
+        diffuse: 0.76,
+        specular: 0.3,
+        shininess: 26,
       }
     );
   });
