@@ -429,6 +429,7 @@ function initMap(renderer) {
       hanokRoofs: [],
       treeTrunk: renderer.createMesh(createCylinder(10)),
       treeCrown: renderer.createMesh(createSphere(8, 10)),
+      bridgeCube: renderer.createMesh(createCube()),
     },
     textures: {
       grass: renderer.createCheckerTexture('#668f43', '#759f4e'),
@@ -437,6 +438,7 @@ function initMap(renderer) {
     loadError: null,
     trees: [],
     lamps: [],
+    bridgePath: [],
   };
 
   fetch(DEOKJIN_MAP_DATA_URL)
@@ -468,6 +470,10 @@ function initMap(renderer) {
         }));
       map.trees = createTreePlacements(data, lake.coordinates[0]);
       map.lamps = createLampPlacements(data, lake.coordinates[0], map.trees);
+      const mainBridge = data.paths.find((feature) => feature.id === 'way/1367280856');
+      map.bridgePath = mainBridge && mainBridge.geometryType === 'LineString'
+        ? mainBridge.coordinates
+        : [];
       map.dataLoaded = true;
     })
     .catch((error) => {
@@ -517,6 +523,10 @@ function drawMap(renderer, map) {
         shininess: 8,
       }
     );
+  }
+
+  if (map.bridgePath.length >= 2) {
+    drawBridge(renderer, { cube: map.meshes.bridgeCube }, map.bridgePath);
   }
 
   map.meshes.buildings.forEach((building) => {
