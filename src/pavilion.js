@@ -278,6 +278,12 @@ function createIslandRailMeshData(site) {
     for (let i = 0; i < count; i++) {
       appendBridgeRailSpan(parts, posts[i], posts[(i + 1) % posts.length], s.platformTop, s.platformTop);
     }
+    // 발밑 조명: 다리와 같이 기둥 2개마다, 섬 중심 쪽을 향해 (입구 양옆 끝 기둥은 뺌)
+    angles.forEach((angle, i) => {
+      const isArcEnd = !closed && (i === 0 || i === angles.length - 1);
+      if (isArcEnd || i % BRIDGE_SETTINGS.footEvery !== 1) return;
+      appendBridgeFootLight(parts, posts[i], [-Math.cos(angle), -Math.sin(angle)], tangentAt(angle), s.platformTop);
+    });
     // 등갓 빛 웅덩이: 난간에서 섬 안쪽으로 다리와 같은 폭, 바깥은 섬 가장자리 바로 안쪽까지
     const ringAt = (radius) => angles.map((angle) => [cx + Math.cos(angle) * radius, cz + Math.sin(angle) * radius]);
     const poolWidth = BRIDGE_SETTINGS.poolOuter - BRIDGE_SETTINGS.poolInner;
