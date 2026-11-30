@@ -172,6 +172,93 @@ function createPathMeshData(pathFeatures) {
   };
 }
 
+function getBuildingHeight(feature) {
+  if (feature.name === '전주시민예술회관') return 6.0;
+  if (feature.name === '연화정 도서관') return 4.5;
+  if (feature.name === '덕진공원 관리사무소') return 4.0;
+  if (feature.name === '연지정') return 3.2;
+  if (feature.building === 'roof') return 2.8;
+  return 3.5;
+}
+
+function getBuildingMaterial(feature) {
+  if (feature.name === '연화정 도서관' || feature.name === '연지정') {
+    return { baseColor: [0.78, 0.58, 0.36], specular: 0.12, shininess: 12 };
+  }
+  if (feature.name === '전주시민예술회관') {
+    return { baseColor: [0.72, 0.68, 0.61], specular: 0.16, shininess: 16 };
+  }
+  return { baseColor: [0.82, 0.76, 0.64], specular: 0.1, shininess: 10 };
+}
+
+// OSM 건물 외곽선을 위로 돌출하여 지붕 상판과 외벽을 만든다.
+// 세부 지붕·기둥·창문은 이후 단계에서 대표 건물에만 추가한다.
+function createBuildingMeshData(feature) {
+  if (feature.geometryType !== 'Polygon' || !feature.coordinates[0]) {
+    throw new Error(`지원하지 않는 건물 geometry: ${feature.id}`);
+  }
+
+  const ring = feature.coordinates[0].map(([x, z]) => [x, z]);
+  const first = ring[0];
+  const last = ring[ring.length - 1];
+  if (first[0] === last[0] && first[1] === last[1]) ring.pop();
+  if (ring.length < 3) throw new Error(`건물 polygon 정점 부족: ${feature.id}`);
+
+  const height = getBuildingHeight(feature);
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const indices = [];
+  const minX = Math.min(...ring.map(([x]) => x));
+  const maxX = Math.max(...ring.map(([x]) => x));
+  const minZ = Math.min(...ring.map(([, z]) => z));
+  const maxZ = Math.max(...ring.map(([, z]) => z));
+
+  // 지붕 상판은 건물 polygon 자체를 삼각분할한다.
+  ring.forEach(([x, z]) => {
+    positions.push(x, height, z);
+    normals.push(0, 1, 0);
+    uvs.push((x - minX) / (maxX - minX || 1), (z - minZ) / (maxZ - minZ || 1));
+  });
+  indices.push(...triangulatePolygon(ring));
+
+  const area = polygonSignedArea(ring);
+  for (let i = 0; i < ring.length; i++) {
+    const [x0, z0] = ring[i];
+    const [x1, z1] = ring[(i + 1) % ring.length];
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const length = Math.hypot(dx, dz);
+    if (length < 1e-5) continue;
+
+    const direction = area >= 0 ? 1 : -1;
+    const normalX = direction * dz / length;
+    const normalZ = direction * -dx / length;
+    const base = positions.length / 3;
+    positions.push(
+      x0, 0.05, z0,
+      x1, 0.05, z1,
+      x1, height, z1,
+      x0, height, z0
+    );
+    for (let vertex = 0; vertex < 4; vertex++) normals.push(normalX, 0, normalZ);
+    uvs.push(0, 0, length / 4, 0, length / 4, height / 4, 0, height / 4);
+
+    if (area >= 0) {
+      indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
+    } else {
+      indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  }
+
+  return {
+    positions: new Float32Array(positions),
+    normals: new Float32Array(normals),
+    uvs: new Float32Array(uvs),
+    indices: new Uint16Array(indices),
+  };
+}
+
 function initMap(renderer) {
   const map = {
     bounds: { ...INITIAL_MAP_BOUNDS },
@@ -179,6 +266,7 @@ function initMap(renderer) {
       ground: renderer.createMesh(createPlane(32)),
       lake: null,
       paths: null,
+      buildings: [],
     },
     textures: {
       grass: renderer.createCheckerTexture('#668f43', '#759f4e'),
@@ -201,6 +289,13 @@ function initMap(renderer) {
       map.bounds = { ...data.metadata.bounds };
       map.meshes.lake = renderer.createMesh(createLakeMeshData(lake.coordinates[0]));
       map.meshes.paths = renderer.createMesh(createPathMeshData(data.paths));
+      map.meshes.buildings = data.buildings
+        .filter((feature) => feature.geometryType === 'Polygon')
+        .map((feature) => ({
+          feature,
+          mesh: renderer.createMesh(createBuildingMeshData(feature)),
+          material: getBuildingMaterial(feature),
+        }));
       map.dataLoaded = true;
     })
     .catch((error) => {
@@ -251,6 +346,14 @@ function drawMap(renderer, map) {
       }
     );
   }
+
+  map.meshes.buildings.forEach((building) => {
+    renderer.drawMesh(
+      building.mesh,
+      identity(),
+      building.material
+    );
+  });
 }
 
 window.initMap = initMap;
