@@ -4,7 +4,7 @@
 // 눈 내림 효과 (담당: A) — 개인 자유 기능 (A)
 // 계약: initSnow(renderer, bounds) → snow
 //       updateSnow(snow, dt, bounds)
-//       drawSnow(renderer, snow, view, projection)
+//       drawSnow(renderer, snow, view, projection, lighting)
 //
 // 구현 방향 (계획서 5.6):
 //   - 공원 전체 지도 경계에 입자를 균일하게 배치
@@ -32,13 +32,16 @@ const SNOW_VERTEX_SHADER = `
 
 const SNOW_FRAGMENT_SHADER = `
   precision mediump float;
+  uniform float uDaylight;
 
   void main() {
     vec2 fromCenter = gl_PointCoord - vec2(0.5);
     float radiusSquared = dot(fromCenter, fromCenter);
     if (radiusSquared > 0.25) discard;
     float alpha = 1.0 - smoothstep(0.06, 0.25, radiusSquared);
-    gl_FragColor = vec4(0.92, 0.96, 1.0, alpha * 0.9);
+    float brightness = mix(0.30, 1.0, uDaylight);
+    float opacity = mix(0.45, 0.9, uDaylight);
+    gl_FragColor = vec4(vec3(0.92, 0.96, 1.0) * brightness, alpha * opacity);
   }
 `;
 
@@ -73,6 +76,7 @@ function initSnow(renderer, bounds) {
     program,
     positionLocation: gl.getAttribLocation(program, 'aPosition'),
     viewProjectionLocation: gl.getUniformLocation(program, 'uViewProjectionMatrix'),
+    daylightLocation: gl.getUniformLocation(program, 'uDaylight'),
     positionBuffer: gl.createBuffer(),
     positions: new Float32Array(SNOW_COUNT * 3),
     fallSpeeds: new Float32Array(SNOW_COUNT),
@@ -111,7 +115,7 @@ function updateSnow(snow, dt, bounds) {
   gl.bufferSubData(gl.ARRAY_BUFFER, 0, snow.positions);
 }
 
-function drawSnow(renderer, snow, view, projection) {
+function drawSnow(renderer, snow, view, projection, lighting) {
   const gl = snow.gl;
   const blendEnabled = gl.isEnabled(gl.BLEND);
   const depthWrite = gl.getParameter(gl.DEPTH_WRITEMASK);
@@ -126,6 +130,9 @@ function drawSnow(renderer, snow, view, projection) {
     false,
     multiply(projection, view)
   );
+  // 자정 달빛(MOON_DIFFUSE=0.08)은 제외하고 태양광 세기만 0~1로 정규화한다.
+  const daylight = Math.max(0, Math.min(1, (lighting.diffuse - 0.08) / 0.92));
+  gl.uniform1f(snow.daylightLocation, daylight);
   gl.bindBuffer(gl.ARRAY_BUFFER, snow.positionBuffer);
   gl.enableVertexAttribArray(snow.positionLocation);
   gl.vertexAttribPointer(snow.positionLocation, 3, gl.FLOAT, false, 0, 0);

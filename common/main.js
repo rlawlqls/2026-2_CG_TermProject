@@ -124,7 +124,7 @@
       // 1인칭 시점에서는 카메라가 드론 코 앞에 있어 몸체·로터가 화면을 가리므로 드론을 그리지 않음 (C)
       if (state.cameraMode !== 'firstPerson') drawDrone(renderer, drone);
       drawSpotlightBeam(renderer, drone, spotlight);
-      if (state.snowEnabled) drawSnow(renderer, snow, camera.view, camera.projection);
+      if (state.snowEnabled) drawSnow(renderer, snow, camera.view, camera.projection, lighting);
 
       // HUD
       const p = drone.position.map((v) => v.toFixed(1)).join(', ');
