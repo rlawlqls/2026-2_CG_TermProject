@@ -1,106 +1,389 @@
 'use strict';
 
 // ============================================================================
-// 수상 다리 (상판 + 난간)
+// 수상 다리 (상판 + 난간 + 하부 구조)
 // OSM 수상 경로들을 하나의 그래프로 묶어 처리한다.
 //   - 꺾이는 곳: 양쪽 테두리를 miter 로 이어 상판과 난간이 끊김 없이 같은 선을 따라간다.
 //   - 세 갈래 이상 교차점: 각 갈래를 조금 잘라내고, 갈래 사이를 상판 다각형과 난간으로 막는다.
 //     → 통로는 갈래 방향으로만 열리고, 갈래 사이 구멍은 없다.
-//   - 끝점: 육지·섬·대지에 닿으면 열어 두고, 물 위에서 끝나는 진짜 막다른 끝만 난간으로 막는다.
-// 상판과 난간은 각각 하나의 Mesh 로 합쳐 draw call 2회로 그린다.
+//   - 끝점:
+//       · 육지 쪽 끝 → 물가선(호수 외곽선)을 landOverlap 만큼 지나 둑 위에서 끝낸다(cutBridgesAtShore).
+//         끝에서 땅 높이, 다리 안쪽으로 rampLength 동안 올라간다. 둑 위 구간 아래는 돌 받침(교대)으로 막는다.
+//         다리 끝 뒤에 남은 육지 구간은 map.js 가 일반 산책로로 그린다.
+//       · 정자 섬·도서관 대지 입구 → 대지 윗면과 같은 높이에서 열어 두고, 상판을 대지 안쪽으로 조금 밀어 넣는다.
+//       · 물 위에서 끝나는 진짜 막다른 끝 → 난간으로 막는다.
+// 상판은 수면(y=0.02)보다 약 0.9 높게 띄우고, 아래에 장선(stringer)·멍에·말뚝을 둔다.
+// 난간 (참고 사진: 수변 데크 산책로 난간)
+//   기둥(위에 사각 등갓) + 아래 가로대 + 위 가로대 + 넓적한 나무 손잡이 + 촘촘한 세로살
+// 재질별로 Mesh 를 나누고(상판·골조·손잡이·등갓 유리·등갓 지붕),
+// 한 Mesh 의 정점이 Uint16 범위를 넘지 않도록 여러 조각(chunk)으로 나눈다.
 // ============================================================================
 
 const BRIDGE_SETTINGS = {
-  halfWidth: 1.45,     // 상판 반폭
-  railOffset: 1.3,     // 난간 중심선 (상판 테두리 바로 안쪽)
-  deckTop: 0.52,
-  deckBottom: 0.24,
-  railY: 1.15,
-  railMidY: 0.8,
-  postSpacing: 3.0,
+  halfWidth: 1.45,       // 상판 반폭
+  railOffset: 1.3,       // 난간 중심선 (상판 테두리 바로 안쪽)
+  deckTop: 0.92,         // 상판 윗면. 수면(0.02)보다 0.9 높다
+  deckThickness: 0.14,
+  // 하부 구조
+  stringerInset: 0.35,   // 장선 중심이 상판 테두리에서 안쪽으로 들어온 거리
+  stringerHalfWidth: 0.07,
+  stringerHeight: 0.2,
+  capBeamHeight: 0.14,   // 말뚝 머리를 가로로 잇는 멍에
+  pileHalf: 0.1,
+  pileBottom: -0.6,      // 호수 바닥 쪽으로 박힌 깊이
+  pileEvery: 2,          // 난간 기둥 몇 칸마다 말뚝 한 쌍
+  // 난간 (높이는 모두 그 자리 상판 윗면 기준)
+  postSpacing: 1.7,
+  postMergeRadius: 0.6,  // 이 거리 안에 몰린 기둥(갈래 끝·입구)은 하나로 합친다
+  postHalf: 0.075,
+  postHeight: 1.12,
+  bottomRailY: 0.12,
+  topRailY: 0.88,
+  railHalf: 0.035,
+  handrailY: 0.97,       // 손잡이 중심 높이
+  handrailHalfWidth: 0.1,
+  handrailHalfHeight: 0.035,
+  balusterSpacing: 0.2,
+  balusterHalf: 0.022,
+  // 기둥 위 사각 등갓 (빛은 나중에 lantern Mesh 에 입힌다)
+  lanternHalf: 0.11,
+  lanternHeight: 0.1,
+  lanternRoofHalf: 0.15,
+  lanternRoofSlab: 0.035,
+  lanternRoofPeak: 0.07,
+  // 물가 경사로 (물가선에서 다리 안쪽으로)
+  rampLength: 5.0,
+  rampMaxShare: 0.6,     // 짧은 다리는 경사로가 전체 길이의 이 비율까지만
+  rampBottomY: 0.06,     // 다리 끝 상판 높이 (산책로 윗면 0.04 바로 위)
+  landOverlap: 1.2,      // 물가선을 지나 둑 위로 올라가는 길이
+  abutmentBottom: -0.35, // 물가선 돌 받침 앞면이 물속으로 내려가는 깊이
+  groundY: -0.1,         // 둑 위 돌 받침 옆면 아래 끝 (잔디 -0.08 바로 아래)
+  platformOverlap: 0.4,  // 대지 입구에서 상판을 대지 안쪽으로 밀어 넣는 길이 (둥근 대지와 틈 방지)
+  plankRepeat: 4,        // 상판 널 무늬 한 장이 덮는 길이
   miterLimit: 2.4,
 };
 
-function appendBridgeCube(target, cube, modelMatrix) {
-  const vertexOffset = target.positions.length / 3;
-  for (let index = 0; index < cube.positions.length; index += 3) {
-    target.positions.push(...transformPoint(modelMatrix, [
-      cube.positions[index],
-      cube.positions[index + 1],
-      cube.positions[index + 2],
-    ]));
-    target.normals.push(...normalize(transformDirection(modelMatrix, [
-      cube.normals[index],
-      cube.normals[index + 1],
-      cube.normals[index + 2],
-    ])));
-  }
-  target.uvs.push(...cube.uvs);
-  cube.indices.forEach((index) => target.indices.push(vertexOffset + index));
+const BRIDGE_MAX_CHUNK_VERTICES = 60000;
+
+// ---- Mesh 조각 builder -------------------------------------------------------
+
+function createBridgeBuilder() {
+  return { chunks: [] };
 }
 
-function toBridgeMeshData(target) {
+// vertexCount 개를 더 넣을 수 있는 조각. 넘치면 새 조각을 연다.
+function bridgeChunk(builder, vertexCount) {
+  let chunk = builder.chunks[builder.chunks.length - 1];
+  if (!chunk || chunk.positions.length / 3 + vertexCount > BRIDGE_MAX_CHUNK_VERTICES) {
+    chunk = { positions: [], normals: [], uvs: [], indices: [] };
+    builder.chunks.push(chunk);
+  }
+  return chunk;
+}
+
+function finishBridgeBuilder(builder) {
+  return builder.chunks.map((chunk) => ({
+    positions: new Float32Array(chunk.positions),
+    normals: new Float32Array(chunk.normals),
+    uvs: new Float32Array(chunk.uvs),
+    indices: new Uint16Array(chunk.indices),
+  }));
+}
+
+// 난간 재질별 builder 묶음 + 아직 만들지 않은 기둥·칸 목록.
+// 정자 섬 난간(pavilion.js)도 같은 모양을 쓰려고 이 함수를 공유한다.
+function createBridgeRailParts() {
   return {
-    positions: new Float32Array(target.positions),
-    normals: new Float32Array(target.normals),
-    uvs: new Float32Array(target.uvs),
-    indices: new Uint16Array(target.indices),
+    frame: createBridgeBuilder(),
+    handrail: createBridgeBuilder(),
+    lantern: createBridgeBuilder(),
+    roof: createBridgeBuilder(),
+    posts: [],
+    spans: [],
   };
 }
 
+// 모아 둔 난간을 만든 뒤 { 재질 이름: builder } → { 재질 이름: [Mesh 데이터 조각, ...] }
+// fixedPosts: [{ p: [x, z], y }, ...] 다른 Mesh 에 이미 있는 기둥 (그 근처 기둥은 새로 세우지 않고 붙인다)
+function finishBridgeParts(parts, fixedPosts = []) {
+  buildBridgeRails(parts, fixedPosts);
+  return Object.fromEntries(Object.entries(parts)
+    .filter(([name]) => name !== 'posts' && name !== 'spans')
+    .map(([name, builder]) => [name, finishBridgeBuilder(builder)]));
+}
+
+// 볼록 다각형 하나(모든 정점이 같은 법선). points: [[x, y, z], ...]
+function pushBridgePolygon(builder, points, normal, uvs) {
+  const chunk = bridgeChunk(builder, points.length);
+  const base = chunk.positions.length / 3;
+  points.forEach((p, i) => {
+    chunk.positions.push(p[0], p[1], p[2]);
+    chunk.normals.push(normal[0], normal[1], normal[2]);
+    chunk.uvs.push(uvs[i][0], uvs[i][1]);
+  });
+  for (let i = 1; i < points.length - 1; i++) chunk.indices.push(base, base + i, base + i + 1);
+}
+
+const bridgeAdd = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const bridgeScale = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const BRIDGE_QUAD_UV = [[0, 0], [1, 0], [1, 1], [0, 1]];
+
+// 중심 center, 서로 수직인 단위축 axes = [A0, A1, A2] (A0 × A1 = A2), 축별 반길이 half 인 직육면체.
+// 면 (+Ak) 의 네 꼭짓점은 나머지 두 축 b, c 를 b × c = +Ak 가 되게 골라 바깥에서 반시계 순서로 둔다.
+// skipVertical: 위·아래 면(±A1)을 생략 (가로대에 가려지는 세로살용)
+function appendBridgeBox(builder, center, axes, half, skipVertical = false) {
+  const a = axes.map((axis, i) => bridgeScale(axis, half[i]));
+  for (let k = 0; k < 3; k++) {
+    if (skipVertical && k === 1) continue;
+    [1, -1].forEach((sign) => {
+      const b = a[sign > 0 ? (k + 1) % 3 : (k + 2) % 3];
+      const c = a[sign > 0 ? (k + 2) % 3 : (k + 1) % 3];
+      const f = bridgeAdd(center, bridgeScale(a[k], sign));
+      pushBridgePolygon(builder, [
+        bridgeAdd(bridgeAdd(f, bridgeScale(b, -1)), bridgeScale(c, -1)),
+        bridgeAdd(bridgeAdd(f, b), bridgeScale(c, -1)),
+        bridgeAdd(bridgeAdd(f, b), c),
+        bridgeAdd(bridgeAdd(f, bridgeScale(b, -1)), c),
+      ], bridgeScale(axes[k], sign), BRIDGE_QUAD_UV);
+    });
+  }
+}
+
+// 수평 방향 (dx, dz) 기준 [옆 s, 위 u, 앞 f]. s × u = f 인 오른손 좌표계.
+function bridgeFlatBasis([dx, dz]) {
+  return [[dz, 0, -dx], [0, 1, 0], [dx, 0, dz]];
+}
+
+// 3D 두 점 p → q 를 잇는 각재 (경사로에서는 기울어진다). 가로 부재 전용(완전히 수직이면 안 됨).
+function appendBridgeBeam(builder, p, q, halfWidth, halfHeight, extend = 0.02) {
+  const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+  const length = Math.hypot(d[0], d[1], d[2]);
+  if (length < 1e-4) return;
+  const f = bridgeScale(d, 1 / length);
+  const s = normalize([f[2], 0, -f[0]]);
+  const u = cross(f, s);
+  appendBridgeBox(builder, bridgeScale(bridgeAdd(p, q), 0.5), [s, u, f],
+    [halfWidth, halfHeight, length * 0.5 + extend]);
+}
+
+// (x, z) 에 y0 ~ y1 로 세운 사각 기둥. dir 은 기둥 면을 맞출 수평 방향.
+function appendBridgeColumn(builder, [x, z], y0, y1, half, dir, skipVertical = false) {
+  appendBridgeBox(builder, [x, (y0 + y1) * 0.5, z], bridgeFlatBasis(dir),
+    [half, (y1 - y0) * 0.5, half], skipVertical);
+}
+
+// 밑변 반폭 half, 높이 peak 인 사각뿔 (등갓 지붕 꼭대기)
+function appendBridgePyramid(builder, [x, z], y0, half, peak, dir) {
+  const [s, , f] = bridgeFlatBasis(dir);
+  const corner = (i, j) => [x + (s[0] * i + f[0] * j) * half, y0, z + (s[2] * i + f[2] * j) * half];
+  const ring = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
+  const apex = [x, y0 + peak, z];
+  ring.forEach((p, i) => {
+    const q = ring[(i + 1) % ring.length];
+    let n = normalize(cross([q[0] - p[0], q[1] - p[1], q[2] - p[2]], [apex[0] - p[0], apex[1] - p[1], apex[2] - p[2]]));
+    if (n[1] < 0) n = bridgeScale(n, -1);
+    pushBridgePolygon(builder, [p, q, apex], n, [[0, 0], [1, 0], [0.5, 1]]);
+  });
+}
+
+// ---- 난간 ------------------------------------------------------------------
+
+// 난간은 바로 만들지 않고 기둥·칸을 먼저 모은 뒤(finishBridgeParts 에서) 한꺼번에 만든다.
+// 교차점 안쪽 모서리, 다리–정자 입구처럼 서로 다른 갈래의 끝 기둥이 몇십 cm 안에 몰리면
+// 등갓이 2~3개 겹쳐 보이므로, 가까운 기둥들을 하나로 합치고 그 기둥에 닿던 칸 끝도 옮긴다.
+function appendBridgePost(parts, point, y, dir) {
+  parts.posts.push({ p: point, y, dir });
+}
+
+// 기둥 사이 한 칸. a, b 는 (x, z) — 반드시 appendBridgePost 로 등록한 기둥 위치여야 합쳐질 때 같이 옮겨진다.
+function appendBridgeRailSpan(parts, a, b, ya, yb) {
+  parts.spans.push({ a, b, ya, yb });
+}
+
+const bridgePostKey = (p, y) => `${bridgeJointKey(p[0], p[1])},${y.toFixed(3)}`;
+
+// 모은 기둥을 묶는다. 묶음의 첫 기둥에서 postMergeRadius 안, 높이 차 0.3 미만이면 같은 묶음
+// (첫 기둥 기준이라 짧은 간격의 기둥이 줄줄이 이어 붙지 않는다).
+// 묶음 위치 = 평균. 단 fixedPosts(다른 Mesh 에 이미 있는 기둥, 예: 정자 난간 끝) 근처면 그 자리로 붙이고 새로 세우지 않는다.
+// 칸 양 끝을 묶음 위치로 옮기고, 같은 묶음 안에서 끝나는(길이 0이 된) 칸은 버린다.
+function buildBridgeRails(parts, fixedPosts = []) {
+  const s = BRIDGE_SETTINGS;
+  const near = (a, ay, b, by) =>
+    Math.hypot(a[0] - b[0], a[1] - b[1]) < s.postMergeRadius && Math.abs(ay - by) < 0.3;
+  const groups = [];
+  const groupOf = new Map();   // 기둥 key → 묶음
+  parts.posts.forEach((post) => {
+    const key = bridgePostKey(post.p, post.y);
+    if (groupOf.has(key)) return;
+    let group = groups.find((g) => near(g.seed.p, g.seed.y, post.p, post.y));
+    if (!group) {
+      group = { seed: post, members: [] };
+      groups.push(group);
+    }
+    group.members.push(post);
+    groupOf.set(key, group);
+  });
+  groups.forEach((group) => {
+    const count = group.members.length;
+    group.p = [0, 1].map((k) => group.members.reduce((sum, m) => sum + m.p[k], 0) / count);
+    group.y = group.members.reduce((sum, m) => sum + m.y, 0) / count;
+  });
+  // 고정 기둥마다 가장 가까운 묶음 하나만 그 자리로 붙인다.
+  // snapRadius 가 있는 고정 기둥(정자 난간이 다리 난간 선과 만나는 점)은 더 멀리서도 끌어온다.
+  fixedPosts.forEach((fixed) => {
+    const radius = fixed.snapRadius || s.postMergeRadius;
+    let best = null;
+    let bestDistance = radius;
+    groups.forEach((group) => {
+      if (group.fixed || Math.abs(group.y - fixed.y) >= 0.3) return;
+      const distance = Math.hypot(group.p[0] - fixed.p[0], group.p[1] - fixed.p[1]);
+      if (distance < bestDistance) {
+        best = group;
+        bestDistance = distance;
+      }
+    });
+    if (!best) return;
+    best.p = fixed.p;
+    best.y = fixed.y;
+    best.fixed = true;
+  });
+
+  const moved = (p, y) => groupOf.get(bridgePostKey(p, y)) || { p, y };
+  parts.spans.forEach((span) => {
+    const a = moved(span.a, span.ya);
+    const b = moved(span.b, span.yb);
+    if (a === b) return;
+    appendBridgeRailSpanGeometry(parts, a.p, b.p, a.y, b.y);
+  });
+  groups.forEach((group) => {
+    if (!group.fixed) appendBridgePostGeometry(parts, group.p, group.y, group.seed.dir);
+  });
+  parts.posts = [];
+  parts.spans = [];
+}
+
+// 난간 기둥 + 기둥 위 등갓(유리 상자 + 얇은 지붕판 + 사각뿔)
+function appendBridgePostGeometry(parts, point, y, dir) {
+  const s = BRIDGE_SETTINGS;
+  const top = y + s.postHeight;
+  const roofY = top + s.lanternHeight;
+  appendBridgeColumn(parts.frame, point, y, top, s.postHalf, dir);
+  appendBridgeColumn(parts.lantern, point, top, roofY, s.lanternHalf, dir);
+  appendBridgeColumn(parts.roof, point, roofY, roofY + s.lanternRoofSlab, s.lanternRoofHalf, dir);
+  appendBridgePyramid(parts.roof, point, roofY + s.lanternRoofSlab, s.lanternRoofHalf, s.lanternRoofPeak, dir);
+}
+
+// 기둥 사이 한 칸: 아래·위 가로대, 손잡이, 세로살. a, b 는 (x, z), ya, yb 는 그 자리 상판 높이.
+function appendBridgeRailSpanGeometry(parts, a, b, ya, yb) {
+  const s = BRIDGE_SETTINGS;
+  const at = (p, y, h) => [p[0], y + h, p[1]];
+  appendBridgeBeam(parts.frame, at(a, ya, s.bottomRailY), at(b, yb, s.bottomRailY), s.railHalf, s.railHalf);
+  appendBridgeBeam(parts.frame, at(a, ya, s.topRailY), at(b, yb, s.topRailY), s.railHalf, s.railHalf);
+  appendBridgeBeam(parts.handrail, at(a, ya, s.handrailY), at(b, yb, s.handrailY),
+    s.handrailHalfWidth, s.handrailHalfHeight, 0.06);
+
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (length < 1e-4) return;
+  const dir = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+  const count = Math.max(1, Math.round(length / s.balusterSpacing));
+  for (let k = 1; k < count; k++) {
+    const t = k / count;
+    const y = ya + (yb - ya) * t;
+    appendBridgeColumn(parts.frame, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
+      y + s.bottomRailY + s.railHalf, y + s.topRailY - s.railHalf, s.balusterHalf, dir, true);
+  }
+}
+
+// 평평한 직선 난간 (교차점 갈래 사이, 막다른 끝). 길면 postSpacing 이하로 나누고 사이에 기둥을 세운다.
+function appendBridgeRailRun(parts, a, b, y) {
+  const s = BRIDGE_SETTINGS;
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (length < 1e-4) return;
+  const dir = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+  const pieces = Math.max(1, Math.ceil(length / s.postSpacing));
+  let previous = a;
+  for (let k = 1; k <= pieces; k++) {
+    const t = k / pieces;
+    const p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    appendBridgeRailSpan(parts, previous, p, y, y);
+    if (k < pieces) appendBridgePost(parts, p, y, dir);
+    previous = p;
+  }
+}
+
+// ---- 상판 ------------------------------------------------------------------
+
+// 상판 옆면(두께) 사각형. a → b, normal 은 바깥쪽 수평 방향. u 는 널 한 장 폭만 쓴다.
+function appendBridgeFascia(builder, a, b, ya, yb, normal) {
+  const t = BRIDGE_SETTINGS.deckThickness;
+  const v = Math.hypot(b[0] - a[0], b[1] - a[1]) / BRIDGE_SETTINGS.plankRepeat;
+  pushBridgePolygon(builder, [
+    [a[0], ya - t, a[1]], [b[0], yb - t, b[1]], [b[0], yb, b[1]], [a[0], ya, a[1]],
+  ], [normal[0], 0, normal[1]], [[0.02, 0], [0.02, v], [0.05, v], [0.05, 0]]);
+}
+
+// 상판 아래 돌 받침 면: a → b 위쪽 끝(상판 아랫면 높이 ya, yb)에서 bottom 까지. normal 은 바깥쪽 수평 방향.
+function appendBridgeSkirt(builder, a, b, ya, yb, bottom, normal) {
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  pushBridgePolygon(builder, [
+    [a[0], bottom, a[1]], [b[0], bottom, b[1]], [b[0], yb, b[1]], [a[0], ya, a[1]],
+  ], [normal[0], 0, normal[1]], [[0, 0], [length / 2, 0], [length / 2, (yb - bottom) / 2], [0, (ya - bottom) / 2]]);
+}
+
+// 상판 한 구간: 윗면(경사면이면 기울어진 법선) + 아랫면 + 양 옆면
+function appendBridgeDeckSegment(builder, li, ri, rj, lj, yi, yj, v0, v1) {
+  const t = BRIDGE_SETTINGS.deckThickness;
+  const top = [[li[0], yi, li[1]], [ri[0], yi, ri[1]], [rj[0], yj, rj[1]], [lj[0], yj, lj[1]]];
+  let n = normalize(cross(
+    [top[3][0] - top[0][0], top[3][1] - top[0][1], top[3][2] - top[0][2]],
+    [top[1][0] - top[0][0], top[1][1] - top[0][1], top[1][2] - top[0][2]]
+  ));
+  if (n[1] < 0) n = bridgeScale(n, -1);
+  pushBridgePolygon(builder, top, n, [[0, v0], [1, v0], [1, v1], [0, v1]]);
+  pushBridgePolygon(builder, top.map(([x, y, z]) => [x, y - t, z]), [0, -1, 0],
+    [[0, v0], [1, v0], [1, v1], [0, v1]]);
+
+  const along = [lj[0] - li[0], lj[1] - li[1]];
+  const length = Math.hypot(along[0], along[1]) || 1;
+  const left = bridgeLeftNormal([along[0] / length, along[1] / length]);
+  appendBridgeFascia(builder, li, lj, yi, yj, left);
+  appendBridgeFascia(builder, rj, ri, yj, yi, [-left[0], -left[1]]);
+}
+
+// 상판 널 무늬: u(가로) 방향으로 널 16장, v(길이) 방향으로 널 이음매. 색은 회갈색 목재.
+function createBridgePlankCanvas() {
+  const size = 256;
+  const boards = 16;
+  const width = size / boards;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  let seed = 11;
+  const random = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  for (let b = 0; b < boards; b++) {
+    const x = b * width;
+    const shade = 0.88 + random() * 0.22;
+    ctx.fillStyle = `rgb(${Math.round(134 * shade)}, ${Math.round(118 * shade)}, ${Math.round(100 * shade)})`;
+    ctx.fillRect(x, 0, width, size);
+    ctx.fillStyle = 'rgba(60, 45, 34, 0.14)';
+    for (let g = 0; g < 3; g++) ctx.fillRect(x + 3 + random() * (width - 6), 0, 1, size);
+    ctx.fillStyle = 'rgba(42, 32, 25, 0.85)';
+    const seams = 1 + Math.floor(random() * 2);
+    for (let k = 0; k < seams; k++) ctx.fillRect(x, Math.floor(random() * size), width, 2);
+    ctx.fillStyle = 'rgb(46, 37, 30)';
+    ctx.fillRect(x, 0, 2, size);
+  }
+  return canvas;
+}
+
+// ---- 경로 도우미 -------------------------------------------------------------
+
 function bridgeJointKey(x, z) {
   return `${x.toFixed(3)},${z.toFixed(3)}`;
-}
-
-function appendHorizontalBridgeBar(target, cube, start, end, y, halfWidth, halfHeight) {
-  const dx = end[0] - start[0];
-  const dz = end[1] - start[1];
-  const length = Math.hypot(dx, dz);
-  if (length < 1e-4) return;
-  appendBridgeCube(
-    target,
-    cube,
-    multiplyAll(
-      translation((start[0] + end[0]) * 0.5, y, (start[1] + end[1]) * 0.5),
-      rotationY(Math.atan2(dx, dz)),
-      scaling(halfWidth, halfHeight, length * 0.5 + 0.03)
-    )
-  );
-}
-
-function appendBridgePost(target, cube, [x, z]) {
-  const s = BRIDGE_SETTINGS;
-  const half = (s.railY + 0.1 - s.deckTop) * 0.5;
-  appendBridgeCube(target, cube, multiply(
-    translation(x, s.deckTop + half, z),
-    scaling(0.075, half, 0.075)
-  ));
-}
-
-// 세로면(상판 옆면·끝면) 사각형. a→b 가 바닥선, normal 은 바깥쪽.
-function appendBridgeWall(target, a, b, normal) {
-  const s = BRIDGE_SETTINGS;
-  const base = target.positions.length / 3;
-  target.positions.push(
-    a[0], s.deckBottom, a[1],
-    b[0], s.deckBottom, b[1],
-    b[0], s.deckTop, b[1],
-    a[0], s.deckTop, a[1]
-  );
-  for (let i = 0; i < 4; i++) target.normals.push(normal[0], 0, normal[1]);
-  target.uvs.push(0, 0, 1, 0, 1, 0.2, 0, 0.2);
-  target.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
-}
-
-function appendBridgeTop(target, points, uvs) {
-  const s = BRIDGE_SETTINGS;
-  const base = target.positions.length / 3;
-  points.forEach(([x, z], i) => {
-    target.positions.push(x, s.deckTop, z);
-    target.normals.push(0, 1, 0);
-    target.uvs.push(...uvs[i]);
-  });
-  for (let i = 1; i < points.length - 1; i++) target.indices.push(base, base + i, base + i + 1);
 }
 
 const bridgeLeftNormal = ([dx, dz]) => [-dz, dx];
@@ -129,6 +412,135 @@ function bridgeMiters(points, closed) {
     const scale = Math.min(BRIDGE_SETTINGS.miterLimit, 1 / Math.max(1e-3, unit[0] * nNext[0] + unit[1] * nNext[1]));
     return [unit[0] * scale, unit[1] * scale];
   });
+}
+
+// 긴 구간을 maxStep 이하로 고르게 나눈다 → 나눈 점마다 난간 기둥이 선다.
+function resampleBridgeLine(points, closed, maxStep) {
+  const result = [];
+  const count = closed ? points.length : points.length - 1;
+  for (let i = 0; i < count; i++) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    const pieces = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / maxStep));
+    for (let k = 0; k < pieces; k++) {
+      result.push([a[0] + (b[0] - a[0]) * k / pieces, a[1] + (b[1] - a[1]) * k / pieces]);
+    }
+  }
+  if (!closed) result.push(points[points.length - 1].slice());
+  return result;
+}
+
+// 다리 끝을 물가 둑 위에 얹는다.
+// 육지 쪽 다리 끝(다른 다리와 이어지지 않은 끝 중 육지 산책로에 닿거나 호수 밖에 있는 끝)마다
+// 물에서 육지 쪽으로 걸어가는 안내선(guide)을 만든다:
+//   호수 안 첫 다리 점 → (호수 밖 다리 점들) → 다리 끝 node → 그 node 에서 이어지는 육지 산책로
+// 안내선이 호수 외곽선을 넘는 점(물가선 S)에서 landOverlap 만큼 더 육지로 들어간 점 L 에서 다리를 끝낸다.
+// → 다리 끝이 물 위가 아니라 잔디·산책로 위에 놓이고, 물가선에는 돌 받침(교대)이 선다.
+//   - L 이 다리 자체의 육지 구간 안이면, L 부터 node 까지 남은 부분은 landTails 로 돌려주어 산책로로 그린다.
+//   - L 이 육지 산책로 위면 산책로는 이미 있으므로 따로 돌려줄 것이 없다 (상판이 산책로를 덮는다).
+// options: { lakeRing, landPolylines, openEnds }
+// 반환: { polylines: 고친 다리 선들, landfalls: 다리 끝 L [[x, z], ...], landTails: [[[x, z], ...], ...] }
+function cutBridgesAtShore(polylines, options = {}) {
+  const s = BRIDGE_SETTINGS;
+  const lakeRing = options.lakeRing;
+  if (!lakeRing) return { polylines, landfalls: [], landTails: [] };
+  const landPolylines = options.landPolylines || [];
+  const landKeys = new Set(landPolylines.flat().map(([x, z]) => bridgeJointKey(x, z)));
+  const platformKeys = new Set((options.openEnds || []).map(([x, z]) => bridgeJointKey(x, z)));
+  const degree = new Map();   // 다리 좌표 key → 차수 (끝점 1, 중간점 2)
+  polylines.forEach((points) => points.forEach((p, i) => {
+    const key = bridgeJointKey(p[0], p[1]);
+    degree.set(key, (degree.get(key) || 0) + (i === 0 || i === points.length - 1 ? 1 : 2));
+  }));
+  const inside = (p) => isPointInsidePolygon(p, lakeRing);
+  const isLandEnd = (p) => {
+    const key = bridgeJointKey(p[0], p[1]);
+    return degree.get(key) === 1 && !platformKeys.has(key) && (landKeys.has(key) || !inside(p));
+  };
+  // 호수 안 점 a 와 호수 밖 점 b 사이에서 외곽선과 만나는 점 (이분 탐색)
+  const shorePoint = (a, b) => {
+    let lo = 0;
+    let hi = 1;
+    for (let k = 0; k < 30; k++) {
+      const mid = (lo + hi) * 0.5;
+      if (inside([a[0] + (b[0] - a[0]) * mid, a[1] + (b[1] - a[1]) * mid])) lo = mid; else hi = mid;
+    }
+    return [a[0] + (b[0] - a[0]) * hi, a[1] + (b[1] - a[1]) * hi];
+  };
+  // node 에서 이어지는 육지 산책로 중 dir 방향과 가장 비슷한 쪽의 점들 (node 제외)
+  const landContinuation = (node, dir) => {
+    const key = bridgeJointKey(node[0], node[1]);
+    let best = null;
+    landPolylines.forEach((line) => line.forEach((p, i) => {
+      if (bridgeJointKey(p[0], p[1]) !== key) return;
+      [-1, 1].forEach((step) => {
+        const q = line[i + step];
+        if (!q) return;
+        const length = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (length < 1e-4) return;
+        const score = ((q[0] - p[0]) * dir[0] + (q[1] - p[1]) * dir[1]) / length;
+        if (!best || score > best.score) best = { line, i, step, score };
+      });
+    }));
+    if (!best || best.score <= 0) return [];
+    const result = [];
+    for (let i = best.i + best.step; i >= 0 && i < best.line.length; i += best.step) result.push(best.line[i]);
+    return result;
+  };
+
+  const landfalls = [];
+  const landTails = [];
+  // points[0] 쪽 끝을 처리해 고친 점열을 돌려준다. (끝 쪽은 뒤집어서 같은 함수로)
+  const fixStart = (points) => {
+    if (points.length < 2 || !isLandEnd(points[0])) return points;
+    const k = points.findIndex(inside);
+    if (k < 0) return points;   // 전부 호수 밖: 물 위 구간이 없는 선은 그대로 둔다
+    const node = points[0];
+    const outLength = Math.hypot(node[0] - points[1][0], node[1] - points[1][1]) || 1;
+    const outDir = [(node[0] - points[1][0]) / outLength, (node[1] - points[1][1]) / outLength];
+    const guide = [...points.slice(0, k + 1).reverse(), ...landContinuation(node, outDir)];
+    const nodeIndex = k;   // guide[k] === node
+
+    // 안내선이 처음 호수 밖으로 나가는 구간 i → i+1 과 물가선 S
+    const i = guide.findIndex((p, index) => index + 1 < guide.length && inside(p) && !inside(guide[index + 1]));
+    if (i < 0) {
+      landfalls.push(node);
+      return points;
+    }
+    const shore = shorePoint(guide[i], guide[i + 1]);
+    // S 에서 안내선을 따라 landOverlap 만큼 더 간 점 L (안내선이 짧으면 안내선 끝)
+    let remaining = s.landOverlap;
+    let from = shore;
+    let segment = i;
+    const passed = [];
+    let end = guide[guide.length - 1];
+    while (segment + 1 < guide.length) {
+      const to = guide[segment + 1];
+      const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+      if (remaining <= length) {
+        const t = remaining / (length || 1);
+        end = [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t];
+        break;
+      }
+      remaining -= length;
+      passed.push(to);
+      from = to;
+      segment += 1;
+    }
+    if (segment + 1 >= guide.length) passed.pop();   // 안내선 끝까지 간 경우 끝점은 end 로만 쓴다
+    landfalls.push(end);
+    // L 이 다리 자체의 육지 구간 안이면 L → node 를 산책로로
+    if (segment < nodeIndex && landKeys.has(bridgeJointKey(node[0], node[1]))) {
+      landTails.push([end, ...guide.slice(segment + 1, nodeIndex + 1)]);
+    }
+    return [end, ...passed.reverse(), shore, ...guide.slice(0, i + 1).reverse(), ...points.slice(k + 1)];
+  };
+  const result = polylines.map((points) => {
+    let fixed = fixStart(points.map((p) => p.slice()));
+    fixed = fixStart(fixed.reverse()).reverse();
+    return fixed;
+  });
+  return { polylines: result, landfalls, landTails };
 }
 
 // 좌표들을 그래프로 만들고, 끝점(차수 1)·교차점(차수 3 이상) 사이를 하나의 사슬로 묶는다.
@@ -186,18 +598,21 @@ function buildBridgeGraph(polylines) {
   return { nodes, chains };
 }
 
-// options.openEnds: [[x, z], ...] 막지 않을 끝점 (섬·대지 입구)
-// options.landNodes: [[x, z], ...] 육지 산책로 좌표 — 여기 닿는 끝은 육지로 이어지므로 연다.
-// options.lakeRing: 호수 외곽 — 호수 밖에서 끝나는 끝점도 육지로 보고 연다.
+// ---- 전체 다리 ---------------------------------------------------------------
+
+// polylines 는 cutBridgesAtShore 로 물가선에서 자른 다리 선.
+// options.openEnds: [[x, z], ...] 섬·대지 입구 — 대지 높이에서 열어 둔다.
+// options.landfalls: [[x, z], ...] 둑 위 다리 끝 (cutBridgesAtShore 결과) — 여기서 땅 높이로 내려와 열어 둔다.
+// options.lakeRing: 호수 외곽 — 경사로 중 호수 밖(둑 위) 구간 아래에 돌 받침을 세운다.
+// options.fixedPosts: [{ p, y, snapRadius? }, ...] 정자 난간 기둥 — 근처 다리 끝 기둥을 이 자리로 붙인다.
 function createBridgeMeshData(polylines, options = {}) {
   const s = BRIDGE_SETTINGS;
-  const cube = createCube();
-  const deck = { positions: [], normals: [], uvs: [], indices: [] };
-  const rails = { positions: [], normals: [], uvs: [], indices: [] };
-  const openKeys = new Set([...(options.openEnds || []), ...(options.landNodes || [])]
-    .map(([x, z]) => bridgeJointKey(x, z)));
-  const isOpenEnd = (n) => openKeys.has(n.key)
-    || (options.lakeRing && !isPointInsidePolygon(n.p, options.lakeRing));
+  const parts = { deck: createBridgeBuilder(), stone: createBridgeBuilder(), ...createBridgeRailParts() };
+  const onLand = (p) => options.lakeRing && !isPointInsidePolygon(p, options.lakeRing);
+  const platformKeys = new Set((options.openEnds || []).map(([x, z]) => bridgeJointKey(x, z)));
+  const landfallKeys = new Set((options.landfalls || []).map(([x, z]) => bridgeJointKey(x, z)));
+  const isRampEnd = (n) => landfallKeys.has(n.key);
+  const isOpenEnd = (n) => platformKeys.has(n.key) || isRampEnd(n);
 
   const { nodes, chains } = buildBridgeGraph(polylines);
 
@@ -227,8 +642,10 @@ function createBridgeMeshData(polylines, options = {}) {
   chains.forEach(({ keys, closed }) => {
     const points = keys.map((k) => nodes.get(k).p.slice());
     if (points.length < 2) return;
-    const startJunction = !closed && junctions.get(keys[0]);
-    const endJunction = !closed && junctions.get(keys[keys.length - 1]);
+    const startNode = nodes.get(keys[0]);
+    const endNode = nodes.get(keys[keys.length - 1]);
+    const startJunction = !closed && junctions.get(startNode.key);
+    const endJunction = !closed && junctions.get(endNode.key);
     const pullToward = (from, to, distance) => {
       const length = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1;
       return [from[0] + (to[0] - from[0]) / length * distance, from[1] + (to[1] - from[1]) / length * distance];
@@ -239,52 +656,116 @@ function createBridgeMeshData(polylines, options = {}) {
       points[last] = pullToward(points[last], points[last - 1], endJunction.trim);
     }
 
-    const miters = bridgeMiters(points, closed);
-    const deckLeft = points.map((p, i) => bridgeOffset(p, miters[i], s.halfWidth));
-    const deckRight = points.map((p, i) => bridgeOffset(p, miters[i], -s.halfWidth));
-    const railLeft = points.map((p, i) => bridgeOffset(p, miters[i], s.railOffset));
-    const railRight = points.map((p, i) => bridgeOffset(p, miters[i], -s.railOffset));
+    // 대지 입구: 상판 끝을 대지 안쪽으로 조금 밀어 넣어, 곧은 상판 끝과 둥근 대지 가장자리 사이 틈을 없앤다.
+    // (대지 윗면이 상판보다 0.02 높아 겹친 부분은 가려진다)
+    const pushInto = (index, inner) => {
+      const end = points[index];
+      const length = Math.hypot(end[0] - inner[0], end[1] - inner[1]) || 1;
+      points[index] = [end[0] + (end[0] - inner[0]) / length * s.platformOverlap,
+        end[1] + (end[1] - inner[1]) / length * s.platformOverlap];
+    };
+    if (!closed && !startJunction && platformKeys.has(startNode.key)) pushInto(0, points[1]);
+    if (!closed && !endJunction && platformKeys.has(endNode.key)) pushInto(points.length - 1, points[points.length - 2]);
 
-    const segmentCount = closed ? points.length : points.length - 1;
-    let walked = 0;
-    for (let i = 0; i < segmentCount; i++) {
-      const j = (i + 1) % points.length;
-      const length = Math.hypot(points[j][0] - points[i][0], points[j][1] - points[i][1]);
-      const v0 = walked / 6;
-      const v1 = (walked + length) / 6;
-      walked += length;
-      appendBridgeTop(deck, [deckLeft[i], deckRight[i], deckRight[j], deckLeft[j]],
-        [[0, v0], [1, v0], [1, v1], [0, v1]]);
-      const n = bridgeLeftNormal([(points[j][0] - points[i][0]) / (length || 1), (points[j][1] - points[i][1]) / (length || 1)]);
-      appendBridgeWall(deck, deckLeft[i], deckLeft[j], n);
-      appendBridgeWall(deck, deckRight[j], deckRight[i], [-n[0], -n[1]]);
+    const line = resampleBridgeLine(points, closed, s.postSpacing)
+      .map((p) => ({ p, y: s.deckTop }));
 
-      [railLeft, railRight].forEach((line) => {
-        appendHorizontalBridgeBar(rails, cube, line[i], line[j], s.railY, 0.065, 0.065);
-        appendHorizontalBridgeBar(rails, cube, line[i], line[j], s.railMidY, 0.04, 0.04);
-        appendBridgePost(rails, cube, line[i]);
-        const extra = Math.floor(length / s.postSpacing);
-        for (let k = 1; k <= extra; k++) {
-          const t = k / (extra + 1);
-          appendBridgePost(rails, cube, [
-            line[i][0] + (line[j][0] - line[i][0]) * t,
-            line[i][1] + (line[j][1] - line[i][1]) * t,
-          ]);
-        }
+    // 물가 경사로: 물가선에서 끝나는 쪽은 그 끝에서 땅 높이, 다리 안쪽으로 rampLength 까지 거리에 비례해 올라간다.
+    const startRamp = !closed && !startJunction && isRampEnd(startNode);
+    const endRamp = !closed && !endJunction && isRampEnd(endNode);
+    if (startRamp || endRamp) {
+      const along = [0];
+      for (let i = 1; i < line.length; i++) {
+        along.push(along[i - 1] + Math.hypot(line[i].p[0] - line[i - 1].p[0], line[i].p[1] - line[i - 1].p[1]));
+      }
+      const total = along[along.length - 1];
+      const rampLength = Math.min(s.rampLength, total * s.rampMaxShare);
+      line.forEach((item, i) => {
+        const d = Math.min(startRamp ? along[i] : Infinity, endRamp ? total - along[i] : Infinity);
+        if (d < rampLength) item.y = s.rampBottomY + (s.deckTop - s.rampBottomY) * d / rampLength;
       });
     }
+
+    const pts = line.map((item) => item.p);
+    const ys = line.map((item) => item.y);
+    const count = pts.length;
+    const miters = bridgeMiters(pts, closed);
+    const at = (d) => pts.map((p, i) => bridgeOffset(p, miters[i], d));
+    const deckLeft = at(s.halfWidth);
+    const deckRight = at(-s.halfWidth);
+    const railLeft = at(s.railOffset);
+    const railRight = at(-s.railOffset);
+    const stringerLeft = at(s.halfWidth - s.stringerInset);
+    const stringerRight = at(-(s.halfWidth - s.stringerInset));
+    const under = (i) => ys[i] - s.deckThickness;   // 상판 아랫면 높이
+
+    // 둑 위(호수 밖)에 놓인 경사로 점
+    const landRamp = pts.map((p, i) => ys[i] < s.deckTop - 0.01 && onLand(p));
+
+    const segmentCount = closed ? count : count - 1;
+    let walked = 0;
+    for (let i = 0; i < segmentCount; i++) {
+      const j = (i + 1) % count;
+      const length = Math.hypot(pts[j][0] - pts[i][0], pts[j][1] - pts[i][1]);
+      const v0 = walked / s.plankRepeat;
+      const v1 = (walked + length) / s.plankRepeat;
+      walked += length;
+      appendBridgeDeckSegment(parts.deck, deckLeft[i], deckRight[i], deckRight[j], deckLeft[j], ys[i], ys[j], v0, v1);
+      [stringerLeft, stringerRight].forEach((stringer) => {
+        appendBridgeBeam(parts.frame,
+          [stringer[i][0], under(i) - s.stringerHeight * 0.5, stringer[i][1]],
+          [stringer[j][0], under(j) - s.stringerHeight * 0.5, stringer[j][1]],
+          s.stringerHalfWidth, s.stringerHeight * 0.5, 0.04);
+      });
+      [railLeft, railRight].forEach((rail) => appendBridgeRailSpan(parts, rail[i], rail[j], ys[i], ys[j]));
+      // 둑 위 경사로 구간: 상판 아래를 땅까지 돌 옆면으로 막는다
+      if (landRamp[i] && landRamp[j]) {
+        const along = [(pts[j][0] - pts[i][0]) / (length || 1), (pts[j][1] - pts[i][1]) / (length || 1)];
+        const left = bridgeLeftNormal(along);
+        appendBridgeSkirt(parts.stone, deckLeft[i], deckLeft[j], under(i), under(j), s.groundY, left);
+        appendBridgeSkirt(parts.stone, deckRight[j], deckRight[i], under(j), under(i), s.groundY, [-left[0], -left[1]]);
+      }
+    }
+    // 물가선 돌 받침 앞면: 둑 위 구간이 물 쪽 구간과 만나는 점에서 상판 폭만큼, 물속까지
+    for (let i = 0; i < count; i++) {
+      if (!landRamp[i]) continue;
+      [i - 1, i + 1].forEach((k) => {
+        if (k < 0 || k >= count || landRamp[k]) return;
+        const toWater = [pts[k][0] - pts[i][0], pts[k][1] - pts[i][1]];
+        const length = Math.hypot(...toWater) || 1;
+        appendBridgeSkirt(parts.stone, deckLeft[i], deckRight[i], under(i), under(i), s.abutmentBottom,
+          [toWater[0] / length, toWater[1] / length]);
+      });
+    }
+
+    // 점마다 난간 기둥, 물 위 구간에는 몇 칸마다 말뚝 + 멍에
+    for (let i = 0; i < count; i++) {
+      const m = miters[i];
+      const dir = normalize([m[1], 0, -m[0]]);
+      const flatDir = [dir[0], dir[2]];
+      appendBridgePost(parts, railLeft[i], ys[i], flatDir);
+      appendBridgePost(parts, railRight[i], ys[i], flatDir);
+      const isEnd = !closed && (i === 0 || i === count - 1);
+      // 경사로처럼 낮아진 곳은 말뚝 없이 상판·장선만
+      if (ys[i] < s.deckTop - 0.3 || (i % s.pileEvery !== 0 && !isEnd)) continue;
+      const capTop = under(i) - s.stringerHeight;
+      const capBottom = capTop - s.capBeamHeight;
+      appendBridgeBeam(parts.frame,
+        [stringerLeft[i][0], (capTop + capBottom) * 0.5, stringerLeft[i][1]],
+        [stringerRight[i][0], (capTop + capBottom) * 0.5, stringerRight[i][1]],
+        0.09, s.capBeamHeight * 0.5, 0.18);
+      [stringerLeft[i], stringerRight[i]].forEach((p) =>
+        appendBridgeColumn(parts.frame, p, s.pileBottom, capBottom, s.pileHalf, flatDir));
+    }
     if (closed) return;
-    const last = points.length - 1;
-    [railLeft[last], railRight[last]].forEach((p) => appendBridgePost(rails, cube, p));
 
     // 사슬 양 끝 처리
-    const finishEnd = (index, keyIndex, junction, towardInside) => {
-      const endNode = nodes.get(keys[keyIndex]);
+    const finishEnd = (index, endNode, junction, towardInside) => {
       if (junction) {
         // 갈래 방향(교차점에서 바깥쪽) 기준 왼쪽/오른쪽으로 저장
         const atStart = index === 0;
         junction.ends.push({
-          angle: Math.atan2(points[index][1] - endNode.p[1], points[index][0] - endNode.p[0]),
+          angle: Math.atan2(pts[index][1] - endNode.p[1], pts[index][0] - endNode.p[0]),
           deckLeft: atStart ? deckLeft[index] : deckRight[index],
           deckRight: atStart ? deckRight[index] : deckLeft[index],
           railLeft: atStart ? railLeft[index] : railRight[index],
@@ -292,15 +773,15 @@ function createBridgeMeshData(polylines, options = {}) {
         });
         return;
       }
-      const capNormal = [points[index][0] - points[towardInside][0], points[index][1] - points[towardInside][1]];
+      const capNormal = [pts[index][0] - pts[towardInside][0], pts[index][1] - pts[towardInside][1]];
       const capLength = Math.hypot(...capNormal) || 1;
-      appendBridgeWall(deck, deckLeft[index], deckRight[index], [capNormal[0] / capLength, capNormal[1] / capLength]);
+      appendBridgeFascia(parts.deck, deckLeft[index], deckRight[index], ys[index], ys[index],
+        [capNormal[0] / capLength, capNormal[1] / capLength]);
       if (isOpenEnd(endNode)) return;
-      appendHorizontalBridgeBar(rails, cube, railLeft[index], railRight[index], s.railY, 0.065, 0.065);
-      appendHorizontalBridgeBar(rails, cube, railLeft[index], railRight[index], s.railMidY, 0.04, 0.04);
+      appendBridgeRailRun(parts, railLeft[index], railRight[index], ys[index]);
     };
-    finishEnd(0, 0, startJunction, 1);
-    finishEnd(last, keys.length - 1, endJunction, last - 1);
+    finishEnd(0, startNode, startJunction, 1);
+    finishEnd(count - 1, endNode, endJunction, count - 2);
   });
 
   // 교차점: 갈래 끝을 각도순으로 이어 상판 다각형을 만들고, 갈래 사이 변에 난간을 세운다.
@@ -310,41 +791,67 @@ function createBridgeMeshData(polylines, options = {}) {
     const ring = [];
     ends.forEach((end) => ring.push(end.deckRight, end.deckLeft));
     const fan = [node.p, ...ring, ring[0]];
-    appendBridgeTop(deck, fan, fan.map(([x, z]) => [x / 6, z / 6]));
+    const fanUv = fan.map(([x, z]) => [x / (s.halfWidth * 2), z / s.plankRepeat]);
+    pushBridgePolygon(parts.deck, fan.map(([x, z]) => [x, s.deckTop, z]), [0, 1, 0], fanUv);
+    pushBridgePolygon(parts.deck, fan.map(([x, z]) => [x, s.deckTop - s.deckThickness, z]), [0, -1, 0], fanUv);
     ends.forEach((end, i) => {
       const next = ends[(i + 1) % ends.length];
       const edge = [next.deckRight[0] - end.deckLeft[0], next.deckRight[1] - end.deckLeft[1]];
       const length = Math.hypot(...edge) || 1;
-      appendBridgeWall(deck, end.deckLeft, next.deckRight, [edge[1] / length, -edge[0] / length]);
-      appendHorizontalBridgeBar(rails, cube, end.railLeft, next.railRight, s.railY, 0.065, 0.065);
-      appendHorizontalBridgeBar(rails, cube, end.railLeft, next.railRight, s.railMidY, 0.04, 0.04);
-      appendBridgePost(rails, cube, end.railLeft);
-      appendBridgePost(rails, cube, next.railRight);
+      appendBridgeFascia(parts.deck, end.deckLeft, next.deckRight, s.deckTop, s.deckTop,
+        [edge[1] / length, -edge[0] / length]);
+      appendBridgeRailRun(parts, end.railLeft, next.railRight, s.deckTop);
     });
   });
 
+  return finishBridgeParts(parts, options.fixedPosts || []);
+}
+
+// ---- GPU 업로드 · 그리기 --------------------------------------------------------
+
+const BRIDGE_MATERIALS = {
+  deck: { baseColor: [1, 1, 1], specular: 0.08, shininess: 12 },             // 널 텍스처 색 그대로
+  stone: { baseColor: [0.5, 0.49, 0.46], specular: 0.06, shininess: 8 },      // 물가 돌 받침 (호숫가 자연석과 비슷한 회색)
+  frame: { baseColor: [0.33, 0.28, 0.24], specular: 0.1 },                     // 기둥·가로대·세로살·하부 구조
+  handrail: { baseColor: [0.74, 0.52, 0.31], specular: 0.18, shininess: 20 },  // 나무 손잡이
+  lantern: { baseColor: [0.86, 0.84, 0.76], specular: 0.3, shininess: 30 },    // 등갓 유리 (빛은 추후)
+  roof: { baseColor: [0.24, 0.23, 0.22], specular: 0.2 },                      // 등갓 지붕
+};
+
+// { 재질 이름: [Mesh 데이터, ...] } 를 GPU 에 올린다. (다리 전체, 정자 난간 공용)
+function uploadBridgeParts(renderer, meshData) {
+  return Object.fromEntries(Object.entries(meshData)
+    .map(([part, list]) => [part, list.map((data) => renderer.createMesh(data))]));
+}
+
+// 있는 재질만 그린다. 정자 난간처럼 deck 이 없으면 상판은 건너뛴다.
+function drawBridgeParts(renderer, meshes, plankTexture = null) {
+  const model = identity();
+  Object.entries(BRIDGE_MATERIALS).forEach(([part, material]) => {
+    if (!meshes[part]) return;
+    const m = part === 'deck' ? { ...material, texture: plankTexture } : material;
+    meshes[part].forEach((mesh) => renderer.drawMesh(mesh, model, m));
+  });
+}
+
+function createBridgeMeshes(renderer, meshData) {
   return {
-    deck: toBridgeMeshData(deck),
-    rails: toBridgeMeshData(rails),
+    ...uploadBridgeParts(renderer, meshData),
+    plankTexture: renderer.createCanvasTexture(createBridgePlankCanvas(), { repeat: true }),
   };
 }
 
-function drawBridge(renderer, meshes) {
-  if (meshes.deck) {
-    renderer.drawMesh(
-      meshes.deck,
-      identity(),
-      { baseColor: [0.52, 0.34, 0.2], specular: 0.12 }
-    );
-  }
-  if (meshes.rails) {
-    renderer.drawMesh(
-      meshes.rails,
-      identity(),
-      { baseColor: [0.36, 0.25, 0.16], specular: 0.1 }
-    );
-  }
+function drawBridge(renderer, bridge) {
+  drawBridgeParts(renderer, bridge, bridge.plankTexture);
 }
 
 window.createBridgeMeshData = createBridgeMeshData;
+window.cutBridgesAtShore = cutBridgesAtShore;
+window.createBridgeMeshes = createBridgeMeshes;
 window.drawBridge = drawBridge;
+window.createBridgeRailParts = createBridgeRailParts;
+window.finishBridgeParts = finishBridgeParts;
+window.appendBridgeRailSpan = appendBridgeRailSpan;
+window.appendBridgePost = appendBridgePost;
+window.uploadBridgeParts = uploadBridgeParts;
+window.drawBridgeParts = drawBridgeParts;
