@@ -608,7 +608,13 @@ function initMap(renderer) {
       const openBridgeEnds = pavilionSites.flatMap((site) =>
         site.entrances.map((entrance) => entrance.point)
       ).concat(libraryResult.openEnds);
-      const bridgeMeshData = createBridgeMeshData(bridgePolylines, { openEnds: openBridgeEnds });
+      const bridgeMeshData = createBridgeMeshData(bridgePolylines, {
+        openEnds: openBridgeEnds,
+        // 육지 산책로와 만나거나 호수 밖에서 끝나는 다리 끝은 막지 않는다.
+        landNodes: landPaths.flatMap((feature) =>
+          feature.geometryType === 'Polygon' ? feature.coordinates.flat() : feature.coordinates),
+        lakeRing: lake.coordinates[0],
+      });
       map.meshes.bridgeDeck = renderer.createMesh(bridgeMeshData.deck);
       map.meshes.bridgeRails = renderer.createMesh(bridgeMeshData.rails);
       const regularBuildings = data.buildings

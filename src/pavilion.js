@@ -18,7 +18,7 @@ const PAVILION_SETTINGS = {
   railY: 1.15,           // 다리 난간과 같은 높이
   railMidY: 0.8,
   postSpacing: 1.6,
-  bridgeHalfWidth: 1.22, // bridge.js 난간 간격과 동일
+  bridgeHalfWidth: 1.3,  // bridge.js 난간 간격(railOffset)과 동일
   plinthScale: 1.3,
   plinthHeight: 0.32,
   wallHeight: 2.3,
