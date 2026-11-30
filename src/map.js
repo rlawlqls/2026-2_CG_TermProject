@@ -321,6 +321,63 @@ function createPathMeshData(pathFeatures) {
   };
 }
 
+// 물 위 다리 끝과 육지 산책로가 몇 m 떨어져 있는 OSM 구간을 짧은 상판으로 이어 준다.
+// 도서관·정자 입구처럼 별도 대지에 연결된 끝점(protectedEnds)은 건드리지 않는다.
+function connectBridgeEndsToLandPaths(bridgePolylines, landPathFeatures, protectedEnds = [], maxDistance = 8) {
+  const pointKey = ([x, z]) => `${x.toFixed(3)},${z.toFixed(3)}`;
+  const degrees = new Map();
+  bridgePolylines.forEach((points) => {
+    for (let i = 0; i < points.length - 1; i++) {
+      [points[i], points[i + 1]].forEach((point) => {
+        const key = pointKey(point);
+        degrees.set(key, (degrees.get(key) || 0) + 1);
+      });
+    }
+  });
+  const protectedKeys = new Set(protectedEnds.map(pointKey));
+  const landLines = landPathFeatures.flatMap((feature) =>
+    feature.geometryType === 'Polygon' ? feature.coordinates : [feature.coordinates]
+  );
+
+  const nearestLandPoint = (point) => {
+    let best = null;
+    landLines.forEach((line) => {
+      for (let i = 0; i < line.length - 1; i++) {
+        const [x0, z0] = line[i];
+        const [x1, z1] = line[i + 1];
+        const dx = x1 - x0;
+        const dz = z1 - z0;
+        const lengthSquared = dx * dx + dz * dz;
+        const t = lengthSquared > 0
+          ? Math.max(0, Math.min(1, ((point[0] - x0) * dx + (point[1] - z0) * dz) / lengthSquared))
+          : 0;
+        const candidate = [x0 + dx * t, z0 + dz * t];
+        const distance = Math.hypot(candidate[0] - point[0], candidate[1] - point[1]);
+        if (!best || distance < best.distance) best = { point: candidate, distance };
+      }
+    });
+    return best;
+  };
+
+  const connectedEnds = [];
+  const polylines = bridgePolylines.map((source) => {
+    const points = source.map((point) => [...point]);
+    const extendEnd = (index, insert) => {
+      const endpoint = points[index];
+      const key = pointKey(endpoint);
+      if (degrees.get(key) !== 1 || protectedKeys.has(key)) return;
+      const nearest = nearestLandPoint(endpoint);
+      if (!nearest || nearest.distance <= 0.05 || nearest.distance > maxDistance) return;
+      insert(nearest.point);
+      connectedEnds.push(nearest.point);
+    };
+    extendEnd(0, (point) => points.unshift(point));
+    extendEnd(points.length - 1, (point) => points.push(point));
+    return points;
+  });
+  return { polylines, connectedEnds };
+}
+
 // 선분 중점이 호수 안에 있으면 일반 산책로가 아니라 3D 다리로 처리한다.
 function isPathOverWater(feature, lakePolygon) {
   if (feature.geometryType !== 'LineString') return false;
@@ -662,15 +719,21 @@ function initMap(renderer) {
       if (map.library) pavilionBuildingIds.add(map.library.info.building.id);
       const landPaths = data.paths.filter((feature) => !skippedPathIds.has(feature.id));
       // 섬 밖 도로로 이어지는 산책로는 섬 가장자리에서 끊는다 (C, island.js)
+      const clippedLandPaths = clipPathsToOutline(landPaths, map.islandOutline);
       map.meshes.paths = renderer.createMesh(
-        createPathMeshData(clipPathsToOutline(landPaths, map.islandOutline))
+        createPathMeshData(clippedLandPaths)
       );
       // 섬 가장자리에 닿는 다리 끝은 가로 난간으로 막지 않고 통로로 연다.
       const openBridgeEnds = pavilionSites.flatMap((site) =>
         site.entrances.map((entrance) => entrance.point)
       ).concat(libraryResult.openEnds);
-      const bridgeMeshData = createBridgeMeshData(bridgePolylines, {
-        openEnds: openBridgeEnds,
+      const connectedBridge = connectBridgeEndsToLandPaths(
+        bridgePolylines,
+        clippedLandPaths,
+        openBridgeEnds
+      );
+      const bridgeMeshData = createBridgeMeshData(connectedBridge.polylines, {
+        openEnds: [...openBridgeEnds, ...connectedBridge.connectedEnds],
         // 육지 산책로와 만나거나 호수 밖에서 끝나는 다리 끝은 막지 않는다.
         landNodes: landPaths.flatMap((feature) =>
           feature.geometryType === 'Polygon' ? feature.coordinates.flat() : feature.coordinates),
