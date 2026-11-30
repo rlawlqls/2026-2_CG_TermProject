@@ -19,9 +19,10 @@
 //
 //   ╭──────────────────────────╮  ← 잔디 윗면 (y = topY), 외곽선 모양
 //   │▒▒ 잔디 뿌리 ▒▒▒▒▒▒▒▒▒▒▒▒▒│
-//   │░░ 흙 ░░░░░░░░░░░░░░░░░░░░│  ← 옆면: 외곽선을 따라 내린 벽. 위에서부터 흙 지층
-//   │▓▓ 바위 ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│
-//   ╰──────────────────────────╯  ← 바닥면 (아래를 향한 면)
+//   │░░ 어두운 갈색 흙 ░░▓░░░░░│  ← 옆면: 외곽선을 따라 내린 벽 (두께 약 9.5)
+//   │▓▓ 연한 갈색 흙 ▓░▓▓▓▓▓▓▓▓│     두 흙층은 경계가 물결치고 서로 조금씩 섞임
+//   │·• 자갈 ·•·•·•·•·•·•·•·•··│
+//   ╰──────────────────────────╯  ← 바닥면 (아래를 향한 면, 자갈)
 //
 // 옆면 텍스처 좌표: u = 외곽선을 따라간 거리 / 반복 간격, v = 1 − (윗면에서 내려간 깊이 / 두께)
 // → 어느 곳이든 같은 깊이에 같은 지층이 오고, 둘레를 따라 무늬가 이어집니다.
@@ -29,7 +30,7 @@
 
 const ISLAND = Object.freeze({
   topY: -0.08,          // A 의 지면 높이와 같음
-  thicknessRatio: 0.09, // 두께 = 짧은 변 × 0.09 (280 → 약 25)
+  thicknessRatio: 0.034, // 두께 = 짧은 변 × 0.034 (280 → 약 9.5). 예전 어두운 흙층(약 6)에 잔디 뿌리·자갈만 더한 정도
   textureRepeat: 64,    // 옆면 텍스처 한 장이 덮는 벽 길이
   margin: 8,            // 공원 경계 바깥으로 넓힐 거리 (가장 바깥 산책로 밖 잔디 여백)
   smoothPasses: 3,      // Chaikin 둥글리기 반복 횟수 (64점 → 512점)
@@ -60,12 +61,13 @@ function createSoilCanvas() {
   const width = 256;
   const height = 64;
   const layers = [   // [이 층이 끝나는 깊이 비율, 색, 경계 흔들림 진폭(비율)]
-    [0.06, [86, 120, 52], 0.015],    // 잔디 뿌리
-    [0.30, [104, 76, 50], 0.04],     // 겉흙
-    [0.55, [134, 100, 66], 0.05],    // 밝은 흙
-    [0.78, [118, 104, 88], 0.04],    // 자갈 섞인 흙
-    [1.01, [92, 88, 86], 0],         // 바위
+    [0.12, [86, 120, 52], 0.02],     // 잔디 뿌리
+    [0.42, [104, 76, 50], 0.07],     // 어두운 갈색 흙
+    [0.76, [140, 104, 68], 0.05],    // 연한 갈색 흙
+    [1.01, [120, 108, 94], 0],       // 자갈층
   ];
+  const DARK_SOIL = 1;
+  const GRAVEL = 3;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -80,13 +82,23 @@ function createSoilCanvas() {
       while (k < layers.length - 1) {
         const [end, , amp] = layers[k];
         const wave = amp * (Math.sin(a * 2 + k * 1.7) * 0.6 + Math.sin(a * 5 + k * 2.9) * 0.4);
-        if (depth < end + wave) break;
+        // 어두운 흙 ↔ 연한 흙 경계에는 6×4px 칸마다 무작위로 경계를 위아래로 밀어
+        // 두 흙이 덩어리째 서로 파고든 것처럼 섞이게 합니다.
+        const mix = k === DARK_SOIL ? (islandHash(Math.floor(x / 6) + 40, Math.floor(y / 4)) - 0.5) * 0.14 : 0;
+        if (depth < end + wave + mix) break;
         k++;
       }
       // 작은 얼룩: 4px 블록마다 명도를 조금씩 흔듦
       const grain = 0.9 + islandHash(Math.floor(x / 4), Math.floor(y / 3) + k * 17) * 0.2;
+      let color = layers[k][1];
+      // 자갈층: 2×2px 칸마다 일부를 밝은 돌·어두운 돌로 바꿔 자갈 알갱이처럼 보이게 함
+      if (k === GRAVEL) {
+        const pebble = islandHash(Math.floor(x / 2) + 500, Math.floor(y / 2) + 300);
+        if (pebble > 0.72) color = [162, 154, 142];
+        else if (pebble < 0.14) color = [86, 80, 74];
+      }
       const i = (y * width + x) * 4;
-      layers[k][1].forEach((c, ch) => { image.data[i + ch] = Math.min(255, Math.round(c * grain)); });
+      color.forEach((c, ch) => { image.data[i + ch] = Math.min(255, Math.round(c * grain)); });
       image.data[i + 3] = 255;
     }
   }
