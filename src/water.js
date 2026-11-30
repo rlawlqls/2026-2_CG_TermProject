@@ -3,16 +3,23 @@
 // 수면만의 설정. 높이는 기존 호수 y=0.02를 기준으로 합니다.
 const WATER_SETTINGS = Object.freeze({
   amplitude: 0.012, speed: 1.625, opacity: 0.44, // speed: 기존 0.65의 2.5배
-  reflection: 0.65, specular: 1.6, shininess: 110,
+  // 환경(하늘) 반사: 해 높이에 따라 낮 값 ↔ 밤 값으로 부드럽게 바뀝니다.
+  dayReflection: 0.65, nightReflection: 0.42,
+  // 주광원 Specular. 낮에는 해 원반 색(정오 흰색 → 일출·노을 주황), 밤에는 달빛 색을 씁니다.
+  sunSpecular: 1.8, sunShininess: 110,
+  moonSpecular: 0.7, moonShininess: 220, moonColor: [0.78, 0.86, 1.0],
+  // 드론 탐조등 Specular
+  spotSpecular: 1.6, spotShininess: 110,
   normalStrength: 0.3, textureScale: 0.09,
   surfaceY: 0.02,
-  // 수심 색상: 정규화 수심(0=물가, 1=최대 깊이)을 smoothstep(start,end)로 보간합니다.
-  shallowColor: [0.2, 0.74, 0.74], deepColor: [0.05, 0.25, 0.48],
-  depthColorStart: 0.04, depthColorEnd: 0.92,
-  deepOpacity: 0.62, // 중심부 불투명도. 가장자리는 opacity, 그 사이는 같은 보간을 사용
-  shoreColor: [0.31, 0.65, 0.64], shoreOpacity: 0.13,
+  color: [0.05, 0.25, 0.48], // 호수 전체 수면 색(가장자리·중심부 동일)
+  // 수심 불투명도: 정규화 수심(0=물가, 1=최대 깊이)을 smoothstep(start,end)로 보간합니다.
+  depthOpacityStart: 0.04, depthOpacityEnd: 0.92,
+  deepOpacity: 0.62, // 중심부 불투명도. 가장자리는 opacity, 그 사이는 위 구간으로 보간
+  shoreOpacity: 0.13,
   shoreRippleStrength: 0.004,
-  lampStrength: 2.4, maxLamps: 8,
+  // 가로등: lampStrength는 수면을 밝히는 빛, lampSpecular는 수면에 비친 등불 반사(멀리까지 유지)
+  lampStrength: 2.4, lampSpecular: 1.6, lampShininess: 70, lampHeight: 4.22, maxLamps: 8,
   subdivisions: 3,
   get shoreWidth() { return SHORELINE_SETTINGS.slopeWidth; },
 });
@@ -149,23 +156,26 @@ const WATER_FRAGMENT_SHADER = `
   uniform float uNormalStrength;
   uniform float uOpacity;
   uniform float uReflection;
-  uniform float uSpecular;
-  uniform float uShininess;
-  uniform vec3 uShallowColor;
-  uniform vec3 uDeepColor;
-  uniform vec3 uShoreColor;
+  uniform vec3 uKeyColor;
+  uniform float uKeySpecular;
+  uniform float uKeyShininess;
+  uniform float uSpotSpecular;
+  uniform float uSpotShininess;
+  uniform vec3 uWaterColor;
   uniform float uShoreOpacity;
-  uniform vec2 uDepthColorRange;
+  uniform vec2 uDepthOpacityRange;
   uniform float uDeepOpacity;
   uniform vec3 uLampPositions[8];
   uniform int uLampCount;
   uniform float uLampStrength;
+  uniform float uLampSpecular;
+  uniform float uLampShininess;
+  uniform vec3 uLampColor;
   uniform vec3 uEye;
   uniform vec3 uLightDirection;
   uniform vec3 uLightColor;
   uniform vec3 uAmbient;
   uniform float uDiffuse;
-  uniform float uLightSpecular;
   uniform bool uSpotEnabled;
   uniform vec3 uSpotPosition;
   uniform vec3 uSpotDirection;
@@ -178,14 +188,11 @@ const WATER_FRAGMENT_SHADER = `
   varying float vDepth;
   ${WATER_WAVE_GLSL}
   vec3 linear(vec3 c) { return pow(max(c,vec3(0.0)),vec3(2.2)); }
-  float glint(vec3 L,vec3 N,vec3 V) {
+  // 반사 하이라이트: 좁고 강한 중심 + 넓고 약한 번짐(잔물결에 흩어진 반짝임)
+  float glint(vec3 L,vec3 N,vec3 V,float shininess) {
+    if(dot(N,L)<=0.0) return 0.0;
     float rv=max(dot(reflect(-L,N),V),0.0);
-    return (0.3*pow(rv,uShininess*0.3)+pow(rv,uShininess))*uSpecular;
-  }
-  vec3 phong(vec3 L,vec3 N,vec3 V,vec3 albedo) {
-    float nl=max(dot(N,L),0.0);
-    float highlight=nl>0.0 ? glint(L,N,V) : 0.0;
-    return albedo*nl*0.65+vec3(highlight);
+    return 0.3*pow(rv,shininess*0.3)+pow(rv,shininess);
   }
   void main() {
     // UV는 시간에 따라 움직이지 않습니다. 움직임은 공유 파형의 높이·법선에서만 발생합니다.
@@ -204,22 +211,21 @@ const WATER_FRAGMENT_SHADER = `
     vec2 bump=(detail.xy+mat2(0.8,-0.6,0.6,0.8)*detail2.xy)*0.5*uNormalStrength;
     vec3 N=normalize(waveNormal+T*bump.x+B*bump.y);
     vec3 V=normalize(uEye-vPosition);
-    float ripple=texture2D(uRipple,uv1*0.37).r;
-    // depth: 물가 감쇠(수면 파형·가장자리 색), deepness: 실제 수심에 따른 얕은→깊은 색 보간
+    // depth: 물가 감쇠(수면 파형·반사·불투명도), deepness: 실제 수심에 따른 불투명도 보간.
+    // 수면 색은 수심과 관계없이 하나로 통일합니다.
     float depth=smoothstep(0.0,1.0,vShore.y);
-    float deepness=smoothstep(uDepthColorRange.x,uDepthColorRange.y,vDepth);
-    vec3 water=mix(uShallowColor,uDeepColor,clamp(deepness+(ripple-0.5)*0.15,0.0,1.0));
-    vec3 albedo=linear(mix(uShoreColor,water,depth));
+    float deepness=smoothstep(uDepthOpacityRange.x,uDepthOpacityRange.y,vDepth);
+    vec3 albedo=linear(uWaterColor);
     vec3 L=normalize(uLightDirection);
     vec3 color=albedo*uAmbient;
     float nl=max(dot(N,L),0.0);
-    float spec=nl>0.0 ? glint(L,N,V) : 0.0;
     color+=linear(uLightColor)*albedo*nl*uDiffuse*0.85;
     // Fresnel: 위에서 보면 바닥, 비스듬히 보면 밝은 하늘 반사를 더 많이 봅니다.
     float fresnel=0.02+0.98*pow(1.0-clamp(dot(N,V),0.0,1.0),5.0);
     vec3 environment=linear(textureCube(uEnvironment,reflect(-V,N)).rgb);
     color=mix(color,environment,uReflection*(0.12+0.88*fresnel)*mix(0.45,1.0,depth));
-    color+=linear(uLightColor)*spec*uLightSpecular;
+    // 햇빛·달빛 반사: 색·세기·날카로움은 drawWater()가 시각에 맞춰 넘깁니다.
+    color+=linear(uKeyColor)*glint(L,N,V,uKeyShininess)*uKeySpecular;
     if(uSpotEnabled) {
       vec3 delta=vPosition-uSpotPosition;
       float d=length(delta);
@@ -228,15 +234,20 @@ const WATER_FRAGMENT_SHADER = `
         float cone=smoothstep(uSpotAngles.y,uSpotAngles.x,dot(ray,normalize(uSpotDirection)));
         float f=d/uSpotRange;
         float fade=2.0/(1.0+10.0*f*f)*(1.0-smoothstep(0.8,1.0,f));
-        color+=linear(uSpotColor)*phong(-ray,N,V,albedo)*cone*fade;
+        vec3 S=-ray;
+        vec3 lit=albedo*max(dot(N,S),0.0)*0.65+vec3(glint(S,N,V,uSpotShininess)*uSpotSpecular);
+        color+=linear(uSpotColor)*lit*cone*fade;
       }
     }
     for(int i=0;i<8;i++) {
       if(i<uLampCount) {
         vec3 delta=uLampPositions[i]-vPosition;
         float d=length(delta);
-        color+=linear(vec3(1.0,0.82,0.48))*phong(delta/max(d,0.001),N,V,albedo)
-          *uLampStrength/(1.0+0.09*d*d);
+        vec3 lampL=delta/max(d,0.001);
+        // 수면을 밝히는 빛은 빨리 감쇠하고, 수면에 비친 등불 상은 멀리서도 보이도록 천천히 감쇠합니다.
+        float lit=max(dot(N,lampL),0.0)*0.65*uLampStrength/(1.0+0.09*d*d);
+        float reflection=glint(lampL,N,V,uLampShininess)*uLampSpecular/(1.0+0.012*d*d);
+        color+=linear(uLampColor)*(albedo*lit+vec3(reflection));
       }
     }
     gl_FragColor=vec4(pow(max(color,vec3(0.0)),vec3(1.0/2.2)),
@@ -318,15 +329,38 @@ function updateWaterEnvironment(gl,water,lighting) {
   gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
 }
 
+function waterSmoothstep(edge0,edge1,x) {
+  const t=clampWater((x-edge0)/(edge1-edge0));
+  return t*t*(3-2*t);
+}
+
+// 시각에 따른 수면 반사 설정.
+//   주광원: 해가 떠 있으면 해 원반 색(lighting.sky.sunColor), 지면 달빛 색. lighting.direction과 같은 기준으로
+//           바뀌고, 두 세기가 지평선(해 높이 0)에서 함께 0이 되므로 해→달 전환이 튀지 않습니다.
+//   환경 반사: 해 높이 -0.1(어스름)~0.3(오전) 사이에서 밤 값 → 낮 값으로 보간합니다.
+function getWaterReflection(lighting) {
+  const s=WATER_SETTINGS,h=lighting.sunHeight;
+  const sunUp=h>=0,fade=waterSmoothstep(0,0.1,Math.abs(h));
+  const daylight=waterSmoothstep(-0.1,0.3,h);
+  return {
+    keyColor:sunUp ? lighting.sky.sunColor : s.moonColor,
+    keySpecular:(sunUp ? s.sunSpecular : s.moonSpecular)*fade,
+    keyShininess:sunUp ? s.sunShininess : s.moonShininess,
+    environment:s.nightReflection+(s.dayReflection-s.nightReflection)*daylight,
+  };
+}
+
 function initWater(renderer,lakeData,surfaceData=null) {
   const gl=renderer.gl, program=renderer.createProgram(WATER_VERTEX_SHADER,WATER_FRAGMENT_SHADER);
   const attributes={};
   ['aPosition','aNormal','aTexCoord'].forEach(name=>attributes[name]=gl.getAttribLocation(program,name));
   const uniforms={};
-  ['uVP','uTime','uAmplitude','uShoreRippleStrength','uNormalStrength','uOpacity','uReflection','uSpecular',
-    'uShoreColor','uShoreOpacity','uTextureScale','uDepthColorRange','uDeepOpacity',
-    'uShininess','uShallowColor','uDeepColor','uLampPositions[0]','uLampCount','uLampStrength',
-    'uEye','uLightDirection','uLightColor','uAmbient','uDiffuse','uLightSpecular',
+  ['uVP','uTime','uAmplitude','uShoreRippleStrength','uNormalStrength','uOpacity','uReflection',
+    'uKeyColor','uKeySpecular','uKeyShininess','uSpotSpecular','uSpotShininess',
+    'uLampSpecular','uLampShininess','uLampColor',
+    'uShoreOpacity','uTextureScale','uDepthOpacityRange','uDeepOpacity',
+    'uWaterColor','uLampPositions[0]','uLampCount','uLampStrength',
+    'uEye','uLightDirection','uLightColor','uAmbient','uDiffuse',
     'uSpotEnabled','uSpotPosition','uSpotDirection','uSpotColor','uSpotRange','uSpotAngles',
     'uRipple','uNormalMap','uEnvironment'].forEach(name=>uniforms[name]=gl.getUniformLocation(program,name));
   return {program,attributes,uniforms,mesh:renderer.createMesh(surfaceData||createWaterMeshData(lakeData)),
@@ -356,23 +390,27 @@ function drawWater(renderer,map,camera,lighting,spotlight,time) {
     bind('aPosition',water.mesh.position,3); bind('aNormal',water.mesh.normal,3); bind('aTexCoord',water.mesh.uv,2);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,water.mesh.index);
     gl.uniformMatrix4fv(u.uVP,false,multiply(camera.projection,camera.view));
+    const reflection=getWaterReflection(lighting);
     const floats={uTime:time*WATER_SETTINGS.speed,uAmplitude:WATER_SETTINGS.amplitude,
       uShoreRippleStrength:WATER_SETTINGS.shoreRippleStrength,uShoreOpacity:WATER_SETTINGS.shoreOpacity,
       uNormalStrength:WATER_SETTINGS.normalStrength,uOpacity:WATER_SETTINGS.opacity,
-      uReflection:WATER_SETTINGS.reflection,uSpecular:WATER_SETTINGS.specular,
-      uShininess:WATER_SETTINGS.shininess,uTextureScale:WATER_SETTINGS.textureScale,
-      uDeepOpacity:WATER_SETTINGS.deepOpacity,uDiffuse:lighting.diffuse,uLightSpecular:lighting.specular};
+      uReflection:reflection.environment,uKeySpecular:reflection.keySpecular,uKeyShininess:reflection.keyShininess,
+      uSpotSpecular:WATER_SETTINGS.spotSpecular,uSpotShininess:WATER_SETTINGS.spotShininess,
+      uLampSpecular:WATER_SETTINGS.lampSpecular*lighting.lampEmissive,uLampShininess:WATER_SETTINGS.lampShininess,
+      uTextureScale:WATER_SETTINGS.textureScale,
+      uDeepOpacity:WATER_SETTINGS.deepOpacity,uDiffuse:lighting.diffuse};
     Object.entries(floats).forEach(([name,value])=>gl.uniform1f(u[name],value));
-    gl.uniform3fv(u.uShallowColor,WATER_SETTINGS.shallowColor);
-    gl.uniform3fv(u.uDeepColor,WATER_SETTINGS.deepColor);
-    gl.uniform3fv(u.uShoreColor,WATER_SETTINGS.shoreColor);
-    gl.uniform2f(u.uDepthColorRange,WATER_SETTINGS.depthColorStart,WATER_SETTINGS.depthColorEnd);
+    gl.uniform3fv(u.uWaterColor,WATER_SETTINGS.color);
+    gl.uniform3fv(u.uKeyColor,reflection.keyColor);
+    gl.uniform3fv(u.uLampColor,typeof getLampLights==='function'
+      ? getLampLights(map.lamps||[],lighting).color : [1.0,0.76,0.46]);
+    gl.uniform2f(u.uDepthOpacityRange,WATER_SETTINGS.depthOpacityStart,WATER_SETTINGS.depthOpacityEnd);
     const lamps=[...(map.lamps || [])].sort((a,b)=>
       Math.hypot(a[0]-camera.eye[0],a[1]-camera.eye[2])-
       Math.hypot(b[0]-camera.eye[0],b[1]-camera.eye[2])).slice(0,Math.min(8,WATER_SETTINGS.maxLamps));
     gl.uniform1i(u.uLampCount,lamps.length);
     gl.uniform1f(u.uLampStrength,WATER_SETTINGS.lampStrength*lighting.lampEmissive);
-    if(lamps.length) gl.uniform3fv(u['uLampPositions[0]'],new Float32Array(lamps.flatMap(([x,z])=>[x,4.28,z])));
+    if(lamps.length) gl.uniform3fv(u['uLampPositions[0]'],new Float32Array(lamps.flatMap(([x,z])=>[x,WATER_SETTINGS.lampHeight,z])));
     gl.uniform3fv(u.uEye,camera.eye); gl.uniform3fv(u.uLightDirection,lighting.direction);
     gl.uniform3fv(u.uLightColor,lighting.color);
     gl.uniform3fv(u.uAmbient,lighting.skyAmbient.map(v=>Math.pow(v,2.2)*lighting.ambient));

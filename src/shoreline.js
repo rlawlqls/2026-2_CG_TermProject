@@ -2,7 +2,7 @@
 
 const SHORELINE_SETTINGS = Object.freeze({
   // 육지 쪽 젖은 흙·자갈 띠
-  width: 2.0, opacity: 0.9,
+  width: 1.0, opacity: 0.9,   // 대부분 경계석 밑에 가려지는 폭
   wetColor: [0.31, 0.29, 0.22], dryColor: [0.59, 0.53, 0.39],
 
   // 경사면·수심 (수심 프로파일은 water.js의 lakeDepthProfile()이 공유)
@@ -11,7 +11,7 @@ const SHORELINE_SETTINGS = Object.freeze({
   shelfDepthRatio: 0.55, // 경사면이 끝나는 지점의 깊이 = maxDepth × 비율
   deepWidth: 30,         // 외곽선에서 최대 깊이에 도달하는 거리
   maxDepth: 1.6,         // 수면 기준 최대 깊이
-  shallowBedColor: [0.38, 0.6, 0.55], deepBedColor: [0.07, 0.19, 0.32],
+  bedColor: [0.07, 0.19, 0.32], // 호수 바닥 색(경사면·깊은 바닥 동일)
 
   // 자연석 경계
   rockVariants: 4,        // 기본 돌 Mesh 종류 수(1~4)
@@ -19,18 +19,16 @@ const SHORELINE_SETTINGS = Object.freeze({
   rockMaxRadius: 1.3,
   rockMinHeight: 0.55,    // 반경 대비 높이 비율 범위
   rockMaxHeight: 0.9,
-  rockSpacing: 0.7,       // 이웃 돌 중심 간격 = 두 돌의 접선 방향 반경 합 × rockSpacing (1 미만이면 겹침)
-  rockWaterShift: 0.55,   // 외곽선에서 수면 쪽으로 이동하는 최대 거리(반경 배율)
-  rockLandShift: 0.45,    // 외곽선에서 잔디 쪽으로 이동하는 최대 거리(반경 배율)
+  rockSpacing: 0.6,       // 이웃 돌 중심 간격 = 두 돌의 접선 방향 반경 합 × rockSpacing (1 미만이면 겹침)
+  // 돌 중심은 외곽선 근처에만 두어, 밑면이 항상 물가 경계선을 덮고 양쪽으로 걸치게 합니다.
+  rockWaterShift: 0.15,   // 외곽선에서 수면 쪽으로 이동하는 최대 거리(반경 배율)
+  rockLandShift: 0.25,    // 외곽선에서 잔디 쪽으로 이동하는 최대 거리(반경 배율)
   rockSinkDepth: 0.22,    // 지면·호수 바닥 아래로 묻히는 깊이(돌 높이 배율)
   rockFillerChance: 0.6,  // 두 돌 사이 틈에 작은 받침돌을 넣을 확률
   rockFillerScale: 0.55,  // 받침돌 반경 = 이웃 평균 반경 × 배율
-  rockClearance: 0.35,    // 산책로·다리·건물·가로등과의 최소 여유 거리
-  maxRocks: 1200,         // 경계석 총 개수 상한(받침돌 포함)
+  rockClearance: 0.15,    // 산책로·다리·건물·가로등과의 최소 여유 거리
+  maxRocks: 3000,         // 경계석 총 개수 상한(받침돌 포함)
   rockColors: [[0.46, 0.45, 0.41], [0.39, 0.39, 0.37], [0.52, 0.49, 0.43]],
-
-  // 잔디 쪽 작은 돌·갈대
-  decorationDensity: 0.25, maxDecorations: 90,
 });
 
 // 외곽선의 모든 X좌표로 띠를 나눈 뒤 호수 밖 구간만 사각형으로 채웁니다.
@@ -111,27 +109,6 @@ function shorePolylineDistance(point,points) {
   let distance=Infinity;
   for(let i=1;i<points.length;i++) distance=Math.min(distance,shoreSegmentDistance(point,points[i-1],points[i]));
   return distance;
-}
-
-function shoreCanDecorate(point,radius,data,ring,allowWater=false) {
-  // 작은 오브젝트의 발자국 전체가 육지에 있도록 확인합니다.
-  for(const [dx,dz] of [[0,0],[radius,0],[-radius,0],[0,radius],[0,-radius]]) {
-    const p=[point[0]+dx,point[1]+dz];
-    if(!allowWater&&isPointInsidePolygon(p,ring)) return false;
-    if(data.parkBoundary?.length&&!isPointInsidePolygon(p,data.parkBoundary[0].coordinates[0])) return false;
-  }
-  for(const path of data.paths) {
-    if(path.geometryType==='Polygon') {
-      if(isPointInsidePolygon(point,path.coordinates[0])) return false;
-      if(path.coordinates.some(line=>shorePolylineDistance(point,line)<radius+0.7)) return false;
-    } else if(shorePolylineDistance(point,path.coordinates)<getPathWidth(path)*0.5+radius+0.8) return false;
-  }
-  for(const building of data.buildings) {
-    if(building.geometryType!=='Polygon') continue;
-    if(isPointInsidePolygon(point,building.coordinates[0])||
-       shorePolylineDistance(point,building.coordinates[0])<radius+1.0) return false;
-  }
-  return true;
 }
 
 // 경계석 발자국(반경 footprint)이 산책로·수상 다리·섬 기단·건물·가로등과 겹치지 않는지 검사합니다.
@@ -229,8 +206,11 @@ function createRockBorder(ring,sign,data,avoidPoints) {
     const frame=frameAt(distance),rock=next;
     const yaw=Math.atan2(-frame.tangent[1],frame.tangent[0]);  // 긴 축(local X)을 외곽선 방향으로
     const shift=(-s.rockWaterShift+shoreRandom(seed+9)*(s.rockWaterShift+s.rockLandShift))*rock.radius;
-    // 잔디 쪽이 막히면 수면 쪽으로 옮기고 크기를 줄여 산책로 옆에서도 경계가 이어지게 합니다.
-    const options=[[shift,1],[-0.6*rock.radius,0.85],[-0.95*rock.radius,0.7]];
+    // 산책로 등에 막히면 수면 쪽으로 밀어내지 않고 외곽선 위에서 크기만 줄입니다.
+    // (돌이 물속으로 들어가면 뒤쪽 물가 경계가 드러나므로) 마지막 후보만 수면 쪽으로 조금 옮기되
+    // 밑면 반경(across)보다 작게 옮겨 외곽선은 계속 덮습니다.
+    const r0=rock.radius;
+    const options=[[shift,1],[0,0.85],[0,0.7],[0,0.55],[-0.25*r0,0.45]];
     let placed=null;
     for(const [offset,scale] of options) {
       const candidate={...rock,radius:rock.radius*scale};
@@ -244,7 +224,7 @@ function createRockBorder(ring,sign,data,avoidPoints) {
     if(previous&&rocks.length<s.maxRocks&&shoreRandom(seed+11)<s.rockFillerChance) {
       const filler=makeRock(seed+12);
       filler.radius=s.rockFillerScale*(previous.radius+placed.radius)*0.5*(0.85+0.3*shoreRandom(seed+14));
-      const side=(shoreRandom(seed+13)-0.5)*placed.radius*0.8;
+      const side=(shoreRandom(seed+13)-0.4)*placed.radius*0.3;  // 외곽선 위, 조금 잔디 쪽
       const shift=(previous.shift+placed.shift)*0.5+side;
       const x=(previous.x+placed.x)*0.5+frame.normal[0]*side,z=(previous.z+placed.z)*0.5+frame.normal[1]*side;
       if(shoreRockIsClear([x,z],footprint(filler),data,avoidPoints)) {
@@ -278,7 +258,7 @@ function createShorelineData(rawRing,data,avoidPoints=[]) {
     return offset;
   });
   const rocks=createRockBorder(ring,sign,data,avoidPoints);
-  const positions=[],normals=[],uvs=[],indices=[],decorations=[];
+  const positions=[],normals=[],uvs=[],indices=[];
   const rows=[0,0.3,0.7,1];
   ring.forEach(([x,z],i)=>rows.forEach(t=>{
     positions.push(x+offsets[i][0]*t,SHORELINE_SETTINGS.landY+0.004*(1-t),z+offsets[i][1]*t);
@@ -298,25 +278,9 @@ function createShorelineData(rawRing,data,avoidPoints=[]) {
       const a=i*4+row,b=j*4+row,c=b+1,d=a+1;
       emit(a,b,c);emit(a,c,d);
     }
-    // 잔디 쪽 작은 돌·갈대는 경계석 바깥 가장자리에 둡니다.
-    const p=ring[i],q=ring[j],length=Math.hypot(q[0]-p[0],q[1]-p[1]);
-    for(let s=0;s<Math.ceil(length/3);s++) {
-      const seed=i*113+s*17;
-      if(shoreRandom(seed+10)>SHORELINE_SETTINGS.decorationDensity||decorations.length>=SHORELINE_SETTINGS.maxDecorations) continue;
-      const t=(s+0.2+0.6*shoreRandom(seed+2))/Math.ceil(length/3);
-      const radius=0.12+0.16*shoreRandom(seed+4);
-      const reach=1.05+0.3*shoreRandom(seed+5);
-      const x=p[0]+(q[0]-p[0])*t+(offsets[i][0]*(1-t)+offsets[j][0]*t)*reach;
-      const z=p[1]+(q[1]-p[1])*t+(offsets[i][1]*(1-t)+offsets[j][1]*t)*reach;
-      if(shoreCanDecorate([x,z],radius+0.15,data,ring)&&
-        rocks.every(r=>Math.hypot(r.x-x,r.z-z)>r.radius*Math.max(r.along,r.across)+radius)) {
-        decorations.push({x,z,radius,yaw:shoreRandom(seed+8)*Math.PI*2,reed:shoreRandom(seed+9)>0.6,
-          variant:Math.floor(shoreRandom(seed+11)*SHORE_ROCK_SHAPES.length),tone:Math.floor(shoreRandom(seed+12)*3)});
-      }
-    }
   }
   return {mesh:{positions:new Float32Array(positions),normals:new Float32Array(normals),
-    uvs:new Float32Array(uvs),indices:new Uint16Array(indices)},decorations,rocks,ring};
+    uvs:new Float32Array(uvs),indices:new Uint16Array(indices)},rocks,ring};
 }
 
 const SHORE_VERTEX_SHADER=`
@@ -337,8 +301,7 @@ const SHORE_FRAGMENT_SHADER=`
   uniform vec3 uSunLight;
   uniform vec3 uLightDirection;
   uniform float uOpacity;
-  uniform vec3 uShallowBedColor;
-  uniform vec3 uDeepBedColor;
+  uniform vec3 uBedColor;
   varying vec3 vPosition;
   varying float vEdge;
   varying vec3 vNormal;
@@ -347,8 +310,8 @@ const SHORE_FRAGMENT_SHADER=`
     float gravel=hash(floor(vPosition.xz*13.0));
     vec3 light=uAmbient+uSunLight*max(dot(normalize(vNormal),normalize(uLightDirection)),0.0);
     if(vEdge<0.0){
-      // 호수 바닥: -vEdge는 정규화 수심(0=물가, 1=최대 깊이)
-      vec3 color=mix(uShallowBedColor,uDeepBedColor,smoothstep(0.0,1.0,-vEdge-0.0001))*(0.98+0.04*gravel);
+      // 호수 바닥: 수심과 관계없이 한 가지 색
+      vec3 color=uBedColor*(0.98+0.04*gravel);
       gl_FragColor=vec4(pow(pow(color,vec3(2.2))*light,vec3(1.0/2.2)),1.0);
       return;
     }
@@ -363,20 +326,19 @@ const SHORE_FRAGMENT_SHADER=`
 function initShoreline(renderer,ring,data,surfaceData,options={}) {
   const result=createShorelineData(ring,data,options.avoidPoints||[]),gl=renderer.gl;
   const program=renderer.createProgram(SHORE_VERTEX_SHADER,SHORE_FRAGMENT_SHADER),u={};
-  ['uVP','uWetColor','uDryColor','uAmbient','uSunLight','uLightDirection','uOpacity','uShallowBedColor','uDeepBedColor']
+  ['uVP','uWetColor','uDryColor','uAmbient','uSunLight','uLightDirection','uOpacity','uBedColor']
     .forEach(n=>u[n]=gl.getUniformLocation(program,n));
   return {mesh:renderer.createMesh(result.mesh),slopeMesh:renderer.createMesh(createShoreSlopeData(surfaceData)),
-    decorations:result.decorations,rocks:result.rocks,
-    decorationMeshes:createShoreDecorationMeshes(renderer,result.rocks,result.decorations),program,u,
+    rocks:result.rocks,
+    rockMeshes:createShoreRockMeshes(renderer,result.rocks),program,u,
     position:gl.getAttribLocation(program,'aPosition'),normal:gl.getAttribLocation(program,'aNormal'),uv:gl.getAttribLocation(program,'aTexCoord')};
 }
 
-// 같은 재질의 돌·갈대를 Mesh 하나로 합칩니다. 돌은 색조 3종 + 갈대 2재질 = draw call 약 5회.
+// 같은 색조의 경계석을 Mesh 하나로 합칩니다. 색조 3종 = draw call 3회.
 // 한 Mesh가 Uint16 정점 한계를 넘으면 같은 재질로 다음 Mesh를 시작합니다.
-function createShoreDecorationMeshes(renderer,rocks,decorations) {
+function createShoreRockMeshes(renderer,rocks) {
   const s=SHORELINE_SETTINGS,limit=65000;
-  const materials=[...s.rockColors.map(color=>({baseColor:color,specular:0.12,shininess:14})),
-    {baseColor:[0.3,0.38,0.16],specular:0.03},{baseColor:[0.4,0.29,0.15],specular:0.02}];
+  const materials=s.rockColors.map(color=>({baseColor:color,specular:0.12,shininess:14}));
   const batches=materials.map(()=>[]);
   const target=(material,vertexCount)=>{
     const list=batches[material];
@@ -396,32 +358,9 @@ function createShoreDecorationMeshes(renderer,rocks,decorations) {
       [a,b,c].forEach(p=>{g.indices.push(g.positions.length/3);g.positions.push(...p);g.normals.push(...n);g.uvs.push(0,0);});
     }
   };
-  const appendMesh=(material,mesh,matrix)=>{
-    const g=target(material,mesh.positions.length/3),base=g.positions.length/3,n=normalMatrix(matrix);
-    for(let i=0;i<mesh.positions.length;i+=3) {
-      g.positions.push(...transformPoint(matrix,Array.from(mesh.positions.slice(i,i+3))));
-      const [x,y,z]=mesh.normals.slice(i,i+3);
-      g.normals.push(...normalize([n[0]*x+n[3]*y+n[6]*z,n[1]*x+n[4]*y+n[7]*z,n[2]*x+n[5]*y+n[8]*z]));
-    }
-    g.uvs.push(...mesh.uvs);mesh.indices.forEach(index=>g.indices.push(base+index));
-  };
   // 기본 Mesh는 높이 0~1로 정규화되어 있으므로 Y 배율 = 실제 돌 높이입니다.
   rocks.forEach(r=>appendRock(r.tone,r.variant,multiplyAll(translation(r.x,r.y,r.z),rotationY(r.yaw),
     rotationX(r.tilt),rotationZ(r.roll),scaling(r.radius*r.along,r.height,r.radius*r.across))));
-  const stem=createCylinder(5),tip=createSphere(4,5),reedStem=s.rockColors.length,reedTip=reedStem+1;
-  decorations.forEach(p=>{
-    const root=multiply(translation(p.x,SHORELINE_SETTINGS.landY,p.z),rotationY(p.yaw));
-    if(!p.reed) {
-      appendRock(p.tone%s.rockColors.length,p.variant,multiplyAll(root,translation(0,-p.radius*0.15,0),
-        scaling(p.radius*1.2,p.radius*0.8,p.radius)));
-    } else {
-      for(let i=0;i<3;i++) {
-        const h=0.42+i*0.12;
-        appendMesh(reedStem,stem,multiplyAll(root,translation((i-1)*0.07,h*0.5,0),rotationZ((i-1)*0.1),scaling(0.018,h*0.5,0.018)));
-        appendMesh(reedTip,tip,multiplyAll(root,translation((i-1)*0.1,h,0),scaling(0.035,0.09,0.035)));
-      }
-    }
-  });
   return batches.flatMap((list,i)=>list.filter(g=>g.indices.length).map(g=>({mesh:renderer.createMesh({
     positions:new Float32Array(g.positions),normals:new Float32Array(g.normals),
     uvs:new Float32Array(g.uvs),indices:new Uint16Array(g.indices)}),material:materials[i]})));
@@ -429,7 +368,7 @@ function createShoreDecorationMeshes(renderer,rocks,decorations) {
 
 function drawShoreDecorations(renderer,map) {
   if(!map.shoreline) return;
-  map.shoreline.decorationMeshes.forEach(({mesh,material})=>renderer.drawMesh(mesh,identity(),material));
+  map.shoreline.rockMeshes.forEach(({mesh,material})=>renderer.drawMesh(mesh,identity(),material));
 }
 
 function drawShoreline(renderer,map,camera,lighting) {
@@ -449,8 +388,7 @@ function drawShoreline(renderer,map,camera,lighting) {
     gl.uniformMatrix4fv(s.u.uVP,false,multiply(camera.projection,camera.view));
     gl.uniform3fv(s.u.uWetColor,SHORELINE_SETTINGS.wetColor);gl.uniform3fv(s.u.uDryColor,SHORELINE_SETTINGS.dryColor);
     gl.uniform1f(s.u.uOpacity,SHORELINE_SETTINGS.opacity);
-    gl.uniform3fv(s.u.uShallowBedColor,SHORELINE_SETTINGS.shallowBedColor);
-    gl.uniform3fv(s.u.uDeepBedColor,SHORELINE_SETTINGS.deepBedColor);
+    gl.uniform3fv(s.u.uBedColor,SHORELINE_SETTINGS.bedColor);
     gl.uniform3fv(s.u.uAmbient,lighting.skyAmbient.map(v=>Math.pow(v,2.2)*lighting.ambient));
     gl.uniform3fv(s.u.uSunLight,lighting.color.map(v=>Math.pow(v,2.2)*lighting.diffuse));
     gl.uniform3fv(s.u.uLightDirection,lighting.direction);

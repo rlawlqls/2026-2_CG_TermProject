@@ -108,19 +108,24 @@ UV는 고정하고 서로 다른 방향·크기로 겹쳐 반복 무늬를 줄�
 | `amplitude` | 0.012 | 네 방향 파형의 진폭 계수. 0.01~0.03 권장 |
 | `speed` | 1.625 | 높이·법선 공통 파형 속도. 기존 0.65의 2.5배. UV는 이동하지 않음 |
 | `opacity` | 0.44 | 수직 시선의 불투명도. 비스듬히 보면 Fresnel로 불투명도 증가 |
-| `reflection` | 0.65 | 시선 각도별 환경 반사 강도 |
-| `specular` / `shininess` | 1.6 / 110 | 넓은 반짝임과 작은 하이라이트의 강도 / 집중도 |
+| `dayReflection` / `nightReflection` | 0.65 / 0.42 | 낮·밤 환경(하늘) 반사 강도. 해 높이 -0.1~0.3 사이에서 보간 |
+| `sunSpecular` / `sunShininess` | 1.8 / 110 | 햇빛 반사 강도 / 집중도. 색은 해 원반 색(정오 흰색 → 일출·노을 주황) |
+| `moonSpecular` / `moonShininess` / `moonColor` | 0.7 / 220 / 푸른 흰색 | 달빛 반사 강도 / 집중도 / 색 |
+| `spotSpecular` / `spotShininess` | 1.6 / 110 | 드론 탐조등 반사 강도 / 집중도 |
 | `normalStrength` | 0.3 | 고정 노멀맵의 미세 굴곡 강도 |
 | `textureScale` | 0.09 | world unit당 텍스처 반복 수 |
 | `subdivisions` | 3 | 세분화 횟수. 실제 호수에서 4,905 정점·8,704 삼각형 |
-| `shallowColor` / `deepColor` | 밝은 청록 / 짙은 청색 RGB | 얕은 가장자리·깊은 중심부 수면 색 |
-| `depthColorStart` / `depthColorEnd` | 0.04 / 0.92 | 정규화 수심(0~1)에 적용하는 `smoothstep` 구간 |
-| `deepOpacity` | 0.62 | 중심부 불투명도. 가장자리 `opacity`에서 같은 보간으로 증가 |
-| `SHORELINE_SETTINGS.shallowBedColor` / `deepBedColor` | 밝은 청록 / 짙은 청색 | 얕은 경사면·깊은 바닥 색상 |
-| `lampStrength` / `maxLamps` | 2.4 / 8 | 야간 가로등 반사 강도 / 최대 점광원 수(상한 8) |
+| `color` | 짙은 청색 RGB | 호수 전체 수면 색. 가장자리·중심부 모두 같은 색 |
+| `depthOpacityStart` / `depthOpacityEnd` | 0.04 / 0.92 | 불투명도 보간에 쓰는 정규화 수심(0~1) `smoothstep` 구간 |
+| `deepOpacity` | 0.62 | 중심부 불투명도. 가장자리 `opacity`에서 위 구간으로 증가 |
+| `SHORELINE_SETTINGS.bedColor` | 짙은 청색 | 호수 바닥(경사면 포함) 색상 |
+| `lampStrength` / `lampSpecular` / `lampShininess` | 2.4 / 1.6 / 70 | 가로등이 수면을 밝히는 빛 / 수면에 비친 등불 반사 강도 / 집중도 |
+| `lampHeight` / `maxLamps` | 4.22 / 8 | 반사 계산용 등불 높이(유리구 중심) / 최대 점광원 수(상한 8) |
 
-가로등은 현재 카메라에서 가까운 최대 8개를 점광원으로 근사합니다.
-밤에는 주위 빛과 하늘 반사가 어두워지고, 이 점광원 및 드론 탐조등의 Phong 반짝임이 드러납니다.
+주광원 반사는 `getWaterReflection(lighting)`이 시각에 맞춰 정합니다. 해가 떠 있으면 해 원반 색, 지면 달빛 색을 쓰며
+두 세기는 지평선(해 높이 0)에서 함께 0이 되어 해→달 전환이 튀지 않습니다.
+가로등은 현재 카메라에서 가까운 최대 8개를 점광원으로 근사하고, 가로등 색(`getLampLights().color`)으로 반사합니다.
+수면을 밝히는 빛은 거리 제곱으로 빨리 줄고, 수면에 비친 등불 상은 천천히 줄어 멀리서도 보입니다.
 
 수면은 불투명 맵·드론 다음, 탐조등 빛 기둥·눈 이전에 그립니다.
 Depth Test는 유지하고 수면의 Depth Write는 끄며, draw 이후 program·텍스처·블렌딩 상태를 복원합니다.
@@ -135,18 +140,19 @@ Depth Test는 유지하고 수면의 Depth Write는 끄며, draw 이후 program�
 `slopeWidth` 안에서 `shelfDepthRatio`까지 smoothstep 경사면으로 내려간 뒤, `deepWidth`까지
 완만하게 최대 깊이로 이어지는 두 구간 곡선입니다. 경사면 Mesh는 수면과 같은 세분화 메시를 이 곡선만큼
 내리고, 법선은 곡선의 미분으로 계산합니다. 같은 수심 값이 수면 정점의 `aTexCoord.x`로 전달되어
-fragment shader가 `smoothstep(depthColorStart, depthColorEnd, 수심)`으로 밝은 청록 → 짙은 청색을 보간합니다.
+fragment shader가 `smoothstep(depthOpacityStart, depthOpacityEnd, 수심)`으로 불투명도만 보간합니다.
+수면·바닥 색은 수심과 관계없이 각각 `color`, `bedColor` 하나로 통일되어 있습니다.
 (수면 텍스처 UV는 vertex shader에서 world XZ × `textureScale`로 계산합니다.)
 
 **자연석.** 정이십면체(20면)의 정점 반경을 흔들고 윗면·밑면을 평면으로 깎은 각진 돌 4종을 만들어
 flat shading으로 재사용합니다(둥근 바위·넓적한 판석·높은 돌·기운 쐐기돌). 외곽선을 둘레 거리로 걸으며
 다음 돌까지의 거리를 두 돌의 접선 방향 반경 합 × `rockSpacing`(1 미만)으로 잡아 살짝 겹치게 하고,
-각 돌을 수면 쪽(`rockWaterShift`)~잔디 쪽(`rockLandShift`)으로 무작위 이동합니다. 수면 쪽 돌은 그 위치의
-호수 바닥 높이에 맞춰 묻혀 일부가 물에 잠깁니다. 크기·높이·회전(긴 축은 외곽선 방향)·기울기는 돌마다
+각 돌을 수면 쪽(`rockWaterShift`)~잔디 쪽(`rockLandShift`)으로 조금만 이동해 밑면이 항상 물가 경계선 양쪽에 걸치게 합니다.
+수면 쪽 돌은 그 위치의 호수 바닥 높이에 맞춰 묻혀 일부가 물에 잠깁니다. 크기·높이·회전(긴 축은 외곽선 방향)·기울기는 돌마다
 결정적 난수로 바꾸고, 이웃 두 돌 사이에는 작은 받침돌을 얹어 V자 틈을 메웁니다.
-산책로·수상 다리·섬 기단·건물·가로등과 겹치면 수면 쪽으로 옮기거나 줄여 다시 시도하고,
-그래도 겹치면 그 구간은 비웁니다(다리·산책로 입구). 돌은 색조 3종으로 나누어 병합하며,
-갈대 2재질을 더해 draw call 약 5회로 그립니다. 실제 호수에서 약 1,000개(약 2만 삼각형)입니다.
+산책로·수상 다리·섬 기단·건물·가로등과 겹치면 수면 쪽으로 밀어내지 않고 외곽선 위에서 크기를 줄여 다시 시도하고,
+그래도 겹치면 그 구간은 비웁니다(다리·산책로 입구). 돌은 색조 3종으로 나누어 병합해
+draw call 3회로 그립니다. 실제 호수에서 약 1,200개(약 2.4만 삼각형)이며, 외곽선의 약 98%를 덮습니다.
 
 | 설정 (`SHORELINE_SETTINGS`) | 기본값 | 의미 |
 |---|---:|---|
@@ -154,22 +160,21 @@ flat shading으로 재사용합니다(둥근 바위·넓적한 판석·높은 �
 | `shelfDepthRatio` | 0.55 | 경사면 끝 깊이 = `maxDepth` × 비율 |
 | `deepWidth` | 30 | 외곽선에서 최대 깊이에 도달하는 거리 |
 | `maxDepth` | 1.6 | 수면 기준 최대 깊이 |
-| `shallowBedColor` / `deepBedColor` | 청록 / 짙은 청색 | 얕은·깊은 호수 바닥 색 |
+| `bedColor` | 짙은 청색 | 호수 바닥 색(수심과 무관하게 동일) |
 | `rockVariants` | 4 | 사용할 기본 돌 Mesh 종류 수(1~4) |
 | `rockMinRadius` / `rockMaxRadius` | 0.8 / 1.3 | 경계석 반경 범위 |
 | `rockMinHeight` / `rockMaxHeight` | 0.55 / 0.9 | 반경 대비 높이 비율 범위 |
-| `rockSpacing` | 0.7 | 이웃 돌 간격 배율. 1 미만이면 겹쳐 빈틈이 없음 |
-| `rockWaterShift` / `rockLandShift` | 0.55 / 0.45 | 수면·잔디 쪽 최대 이동 거리(반경 배율) |
+| `rockSpacing` | 0.6 | 이웃 돌 간격 배율. 1 미만이면 겹쳐 빈틈이 없음 |
+| `rockWaterShift` / `rockLandShift` | 0.15 / 0.25 | 수면·잔디 쪽 최대 이동 거리(반경 배율) |
 | `rockSinkDepth` | 0.22 | 지면·바닥 아래로 묻히는 깊이(돌 높이 배율) |
 | `rockFillerChance` / `rockFillerScale` | 0.6 / 0.55 | 받침돌 확률 / 크기 배율 |
-| `rockClearance` | 0.35 | 산책로·다리·건물·가로등과의 최소 여유 거리 |
-| `maxRocks` | 1200 | 경계석 총 개수 상한. 넘으면 남은 둘레에 돌이 놓이지 않으므로 간격·크기와 함께 조절 |
+| `rockClearance` | 0.15 | 산책로·다리·건물·가로등과의 최소 여유 거리 |
+| `maxRocks` | 3000 | 경계석 총 개수 상한. 넘으면 남은 둘레에 돌이 놓이지 않으므로 간격·크기와 함께 조절 |
 | `rockColors` | 회색 3종 | 돌 색조(색조마다 Mesh 1개) |
-| `width`, `wetColor`, `dryColor`, `opacity` | 2.0 등 | 돌 뒤로 보이는 젖은 흙·자갈 띠 |
-| `decorationDensity`, `maxDecorations` | 0.25 / 90 | 경계석 바깥 잔디 쪽 작은 돌·갈대 |
+| `width`, `wetColor`, `dryColor`, `opacity` | 1.0 등 | 경계석 밑에 대부분 가려지는 젖은 흙·자갈 띠 |
 | `landY` | -0.08 | 기존 잔디 높이. 지형 접합 기준이므로 변경 시 다른 시설 높이도 검토 |
 
-수면 쪽 설정(`WATER_SETTINGS`)의 `shoreColor`, `shoreOpacity`(0.13)는 외곽선 바로 앞 물 색·불투명도,
+수면 쪽 설정(`WATER_SETTINGS`)의 `shoreOpacity`(0.13)는 외곽선 바로 앞 물의 불투명도(색은 따로 섞지 않음),
 `shoreRippleStrength`(0.004)는 물가 잔물결 강도입니다. 잔물결 높이와 법선은 같은 `waterSurface()`
 함수를 씁니다. 경사면은 불투명 지형으로 깊이를 기록하고, 흙 띠·수면은 Depth Test를 유지한 채
 Depth Write를 끕니다. draw 이후 program·깊이·블렌딩 상태를 복원합니다.
