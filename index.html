@@ -13,8 +13,9 @@
   <canvas id="glCanvas" width="1000" height="600"></canvas>
   <div id="status">초기화 중...</div>
 
-  <!-- C 자유 기능: 임의 시각의 조명 확인용 슬라이더 (N 키 정오/자정 전환이 메인) -->
+  <!-- C 자유 기능: 시각 슬라이더와 시간 흐름 버튼 (N 키 정오/자정 전환이 메인) -->
   <div class="time-control">
+    <button id="timePlay" type="button" title="시간 흐름 재생">▶</button>
     <label for="timeSlider">시각</label>
     <input id="timeSlider" type="range" min="0" max="24" step="any" value="12" />
     <output id="timeValue" for="timeSlider">12:00 정오</output>
@@ -26,7 +27,7 @@
     <span><kbd>Q</kbd><kbd>E</kbd> 좌/우회전</span>
     <span><kbd>Space</kbd><kbd>Shift</kbd> 상승/하강</span>
     <span><kbd>1</kbd><kbd>2</kbd> 전체/추적 시점</span>
-    <span><kbd>N</kbd> 정오/자정 (슬라이더로 시각 조절)</span>
+    <span><kbd>N</kbd> 정오/자정 (▶ 시간 흐름, 슬라이더로 시각 조절)</span>
     <span><kbd>F</kbd> 눈</span>
     <span><kbd>L</kbd> 탐조등</span>
     <span><kbd>R</kbd> 초기화</span>

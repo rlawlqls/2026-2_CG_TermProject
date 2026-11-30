@@ -24,6 +24,7 @@
       cameraMode: 'overview',
       isNight: false,
       timeOfDay: 12,          // 0~24시. 조명은 이 값으로 계산합니다 (lighting.js)
+      timePlaying: false,     // ▶ 버튼: 시간이 저절로 흐르는지
       snowEnabled: false,
       spotlightEnabled: false,
     };
@@ -33,13 +34,18 @@
     // 시각을 0시(자정) 또는 12시(정오)로 즉시 옮깁니다.
     // 슬라이더는 임의 시각을 고르는 보조 기능이며, 고른 시각이 밤인지에 따라
     // isNight 를 맞춰 두어 다음 N 키가 반대쪽(정오↔자정)으로 가게 합니다.
+    // ▶ 버튼은 시간이 저절로 흐르게 합니다 (하루 = DAY_LENGTH_SECONDS 초).
     const timeSlider = document.getElementById('timeSlider');
     const timeValue = document.getElementById('timeValue');
+    const timePlay = document.getElementById('timePlay');
+    const DAY_LENGTH_SECONDS = 48;   // 하루 24시간을 48초에 → 1초에 0.5시간
     let lastIsNight = state.isNight;
 
     function syncTimeUI() {
       timeSlider.value = String(state.timeOfDay);
       timeValue.textContent = `${formatHours(state.timeOfDay)} ${getTimeLabel(state.timeOfDay)}`;
+      timePlay.textContent = state.timePlaying ? '❚❚' : '▶';
+      timePlay.title = state.timePlaying ? '시간 흐름 멈춤' : '시간 흐름 재생';
     }
 
     // 시각을 바꾸고, 그 시각이 밤인지에 맞춰 isNight 도 갱신합니다.
@@ -52,11 +58,18 @@
     }
 
     timeSlider.addEventListener('input', () => {
+      state.timePlaying = false;     // 직접 고르면 자동 흐름은 멈춤
       setTimeOfDay(Number(timeSlider.value));
     });
     // 슬라이더를 놓으면 포커스를 돌려줍니다. (포커스가 남으면 키 입력이 슬라이더로 감)
     timeSlider.addEventListener('change', () => timeSlider.blur());
     timeSlider.addEventListener('pointerup', () => timeSlider.blur());
+
+    timePlay.addEventListener('click', () => {
+      state.timePlaying = !state.timePlaying;
+      syncTimeUI();
+      timePlay.blur();   // 포커스가 남으면 Space(상승 키)가 버튼을 다시 누름
+    });
     syncTimeUI();
 
     const renderer = createRenderer(gl);
@@ -78,11 +91,15 @@
       lastMs = nowMs;
       fps = fps * 0.9 + (dt > 0 ? 1 / dt : 0) * 0.1;
 
-      // N 키 처리: isNight 가 바뀌었으면 정오/자정으로 즉시 이동
+      // N 키 처리: isNight 가 바뀌었으면 정오/자정으로 즉시 이동 (자동 흐름은 멈춤)
       if (state.isNight !== lastIsNight) {
+        state.timePlaying = false;
         state.timeOfDay = state.isNight ? 0 : 12;
         lastIsNight = state.isNight;
         syncTimeUI();
+      } else if (state.timePlaying) {
+        // 자동 흐름: 프레임 시간 dt 에 비례해 시각을 앞으로 진행
+        setTimeOfDay(state.timeOfDay + dt * 24 / DAY_LENGTH_SECONDS);
       }
 
       // 갱신
