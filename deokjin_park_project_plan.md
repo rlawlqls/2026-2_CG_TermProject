@@ -126,11 +126,14 @@ Drone Root (위치, yaw)
 | Ambient 강도 | 0.35 | 0.12 |
 | 태양광 Diffuse 강도 | 1.0 | 0.0 |
 | 태양광 Specular 강도 | 0.7 | 0.0 |
-| 배경색 | 하늘색 | 어두운 남색 |
+| 달빛 Diffuse / Specular | 0.0 / 0.0 | 0.08 / 0.03 |
+| 배경(하늘) | 하늘색 그라데이션 + 해 | 어두운 남색 + 달·별 |
 | 가로등 | 꺼짐 | 발광(Emissive) |
 | 탐조등·눈 | 독립적으로 사용자 제어 | 독립적으로 사용자 제어 |
 
-`N` 키로 상태를 변경하고 다음 프레임부터 Uniform 및 clearColor를 갱신한다. 시간 흐름, 태양 이동, 전환 보간은 구현하지 않는다. 가로등은 기본 발광만 필수로 하고 실제 주변 조명 계산은 선택 사항이다. 밝기 값은 시각 테스트 후 조정한다.
+**메인 기능:** `N` 키로 정오(12시)와 자정(0시)을 전환한다. 보간 없이 다음 프레임부터 Uniform과 하늘·clearColor를 갱신한다. 가로등은 기본 발광만 필수로 하고 실제 주변 조명 계산은 선택 사항이다. 밝기 값은 시각 테스트 후 조정한다.
+
+**확장 기능(구현 완료):** 화면의 시각 슬라이더로 0~24시 중 임의 시각을 고를 수 있다. ▶ 버튼을 누르면 시간이 저절로 흐른다(하루 48초). 일출·정오·노을·자정 등 몇 개 시각의 키프레임 값을 smoothstep으로 보간하고, 해는 위도 36°만큼 남쪽으로 기운 궤도를 따라 이동한다. 그 밖에 반구 Ambient(위는 하늘빛, 아래는 땅 반사광)와 감마 보정을 적용한다. `N` 키를 누르면 자동 흐름이 멈추고 정오나 자정으로 바로 이동한다.
 
 ### 5.6 눈 내림 효과 (A)
 
@@ -161,6 +164,7 @@ Drone Root (위치, yaw)
 | F | 눈 내림 ON/OFF |
 | L | 탐조등 ON/OFF |
 | R | 드론 위치 및 방향 초기화 |
+| (화면) 시각 슬라이더 / ▶ | 임의 시각 선택 / 시간 자동 흐름 재생·멈춤 |
 
 이동 키는 keydown/keyup 상태를 저장하고 프레임별 갱신한다. 토글 키는 `event.repeat`를 무시한다. 입력 이벤트 등록은 `input.js` 한 곳에서만 수행한다.
 
@@ -206,7 +210,7 @@ deokjin-drone/
 | B | `initDrone(renderer)`, `updateDrone(drone, keys, dt, bounds)`, `drawDrone(renderer, drone)` | 드론 상태 갱신 및 렌더링 |
 | B | `getSpotlight(drone, enabled)` | world position/direction, 각도 및 강도 반환 |
 | C | `getCamera(mode, drone, bounds)` | eye, view, projection 반환 |
-| C | `getLighting(isNight)` | 조명 및 배경색 반환 |
+| C | `getLighting(isNight)`, `getLightingAt(hours)` | 조명 및 하늘·배경색 반환 (`getLighting`은 0시/12시로 `getLightingAt` 호출) |
 | A | `initSnow(gl)`, `updateSnow(snow, dt, eye)`, `drawSnow(gl, snow, view, projection)` | 입자 초기화·갱신·렌더링 |
 
 ```js
@@ -255,7 +259,7 @@ deokjin-drone/
 
 7일은 목표이며 확정 소요 시간은 아니다. Day 2에 지도 파싱이 지연되면 연못 외곽선을 수동 단순화하고 산책로를 주요 구간으로 제한한다. Day 4까지 필수 기능이 통합되지 않으면 추가 건물·나무 수·장식·선택 기능을 줄인다. 눈·낮밤·탐조등과 기본 필수 조건은 유지한다.
 
-## 10. GitHub 협업 규칙
+## 10. GitHub 협업 규칙 - 무시
 
 - `main`: 항상 실행 가능한 버전. 직접 push 대신 PR 사용.
 - `feat/map`, `feat/drone`, `feat/renderer`에서 기본 기능 개발. 필요 시 `feat/snow`, `feat/spotlight`, `feat/day-night` 분리.
