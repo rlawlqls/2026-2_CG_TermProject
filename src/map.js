@@ -355,6 +355,58 @@ function createBuildingMeshData(feature) {
   };
 }
 
+// 건물 벽보다 살짝 앞에 반복 창문 띠를 배치해 외벽 텍스처와 분리한다.
+function createWindowBandMeshData(feature) {
+  const ring = feature.coordinates[0].map(([x, z]) => [x, z]);
+  const first = ring[0];
+  const last = ring[ring.length - 1];
+  if (first[0] === last[0] && first[1] === last[1]) ring.pop();
+
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const indices = [];
+  const area = polygonSignedArea(ring);
+  const bottom = 0.8;
+  const top = Math.min(getBuildingHeight(feature) - 0.45, 2.45);
+
+  for (let i = 0; i < ring.length; i++) {
+    const [x0, z0] = ring[i];
+    const [x1, z1] = ring[(i + 1) % ring.length];
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const length = Math.hypot(dx, dz);
+    if (length < 1.2 || top <= bottom) continue;
+
+    const direction = area >= 0 ? 1 : -1;
+    const normalX = direction * dz / length;
+    const normalZ = direction * -dx / length;
+    const offset = 0.035;
+    const base = positions.length / 3;
+    positions.push(
+      x0 + normalX * offset, bottom, z0 + normalZ * offset,
+      x1 + normalX * offset, bottom, z1 + normalZ * offset,
+      x1 + normalX * offset, top, z1 + normalZ * offset,
+      x0 + normalX * offset, top, z0 + normalZ * offset
+    );
+    for (let vertex = 0; vertex < 4; vertex++) normals.push(normalX, 0, normalZ);
+    uvs.push(0, 0, length / 2.4, 0, length / 2.4, 1, 0, 1);
+
+    if (area >= 0) {
+      indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
+    } else {
+      indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  }
+
+  return {
+    positions: new Float32Array(positions),
+    normals: new Float32Array(normals),
+    uvs: new Float32Array(uvs),
+    indices: new Uint16Array(indices),
+  };
+}
+
 // 대표 한옥의 외곽선을 재사용해 처마가 넓고 가운데가 솟은 낮은 경사 지붕을 만든다.
 function createHanokRoofMeshData(feature) {
   const ring = feature.coordinates[0].map(([x, z]) => [x, z]);
@@ -426,6 +478,7 @@ function initMap(renderer) {
       lake: null,
       paths: null,
       buildings: [],
+      windows: [],
       hanokRoofs: [],
       treeTrunk: renderer.createMesh(createCylinder(10)),
       treeCrown: renderer.createMesh(createSphere(8, 10)),
@@ -435,6 +488,7 @@ function initMap(renderer) {
       grass: renderer.createCheckerTexture('#668f43', '#759f4e'),
       path: renderer.createCheckerTexture('#b9aa8b', '#a99b80'),
       wall: renderer.createCheckerTexture('#d2c09f', '#c6b18d'),
+      window: renderer.createCheckerTexture('#24364d', '#b89e78'),
     },
     dataLoaded: false,
     loadError: null,
@@ -451,6 +505,9 @@ function initMap(renderer) {
     .catch((error) => console.warn(error.message));
   renderer.loadTexture('assets/textures/wall-lowpoly.png', { repeat: true })
     .then((texture) => { map.textures.wall = texture; })
+    .catch((error) => console.warn(error.message));
+  renderer.loadTexture('assets/textures/window-lowpoly.png', { repeat: true })
+    .then((texture) => { map.textures.window = texture; })
     .catch((error) => console.warn(error.message));
 
   fetch(DEOKJIN_MAP_DATA_URL)
@@ -474,6 +531,9 @@ function initMap(renderer) {
           mesh: renderer.createMesh(createBuildingMeshData(feature)),
           material: getBuildingMaterial(feature),
         }));
+      map.meshes.windows = data.buildings
+        .filter((feature) => feature.geometryType === 'Polygon' && feature.building !== 'roof')
+        .map((feature) => renderer.createMesh(createWindowBandMeshData(feature)));
       map.meshes.hanokRoofs = data.buildings
         .filter(isRepresentativeHanok)
         .map((feature) => ({
@@ -547,6 +607,21 @@ function drawMap(renderer, map) {
       building.mesh,
       identity(),
       { ...building.material, texture: map.textures.wall }
+    );
+  });
+
+  map.meshes.windows.forEach((windowMesh) => {
+    renderer.drawMesh(
+      windowMesh,
+      identity(),
+      {
+        baseColor: [1, 1, 1],
+        texture: map.textures.window,
+        ambient: 0.72,
+        diffuse: 0.62,
+        specular: 0.58,
+        shininess: 48,
+      }
     );
   });
 
