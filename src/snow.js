@@ -5,7 +5,7 @@
 // 계약: initSnow(renderer, bounds) → snow
 //       updateSnow(snow, dt, bounds, isInside)   ← isInside(x, z): 섬 안쪽 판정 (선택, C 가 전달)
 //       drawSnow(renderer, snow, view, projection, lighting, lights)
-//         ← lights (선택, C 가 전달): { eye: 카메라 위치, lampLights: getLampLights(), bridgeLights: getBridgeLights() }
+//         ← lights (선택): { eye, lampLights, bridgeLights, spotlight }
 //
 // 구현 방향 (계획서 5.6):
 //   - 공원 전체 지도 경계에 입자를 균일하게 배치
@@ -26,13 +26,16 @@ const SNOW_TOP = 38;
 //   3) 카메라 주변 층: 맵 전체에 흩어진 1200개만으로는 가까이에 눈이 몇 개 없어서, 카메라를 둘러싼 상자 안에 눈을 더 둔다.
 //      상자 안 좌표를 카메라 기준으로 되풀이(mod)해서 그리므로 카메라가 어디로 가도 주변에 늘 눈이 있다.
 const SNOW_SETTINGS = {
+  fallSpeedScale: 0.8,    // 기존 낙하 속도의 80% (맵 전체·카메라 주변 층 공통)
+  brightnessScale: 0.9,   // 기본 밝기만 10% 감소. 조명에 의한 발광은 별도 계산
   nightBrightness: 0.55,   // 밤 기본 밝기 (낮 = 1). 전: 0.30
   nightOpacity: 0.75,      // 밤 불투명도 (낮 = 0.9). 전: 0.45
   skyMargin: 0.18,         // 눈 밝기 ≥ 하늘 밝기(배경색 휘도) + 이 값
   lampGain: 0.9,           // 가로등·등갓 빛을 받는 세기
-  pointScale: 110,         // 점 크기 = pointScale / 거리 (픽셀). 전: 70
-  pointMin: 2.5,           // 전: 2.0
-  pointMax: 8.0,           // 전: 5.5
+  pointScale: 88,          // 기존 110에서 20% 감소
+  pointMin: 2.0,           // 기존 2.5에서 20% 감소
+  pointMax: 6.4,           // 기존 8.0에서 20% 감소
+  spotGain: 1.0,           // 탐조등에 의한 눈의 발광 세기
   nearCount: 2000,         // 카메라 주변 층 입자 수
   nearBox: [36, 18, 36],   // 카메라 주변 층 상자 크기 (x, y, z). 카메라 위아래 9 까지
 };
@@ -57,6 +60,12 @@ const SNOW_VERTEX_SHADER = `
   uniform int uBridgeLightCount;
   uniform vec3 uBridgeLight;
   uniform vec2 uBridgeFalloff;
+  uniform bool uSpotEnabled;
+  uniform vec3 uSpotPosition;
+  uniform vec3 uSpotDirection;
+  uniform vec3 uSpotLight;
+  uniform vec2 uSpotAngles;
+  uniform float uSpotRange;
   varying vec3 vLit;
 
   // 점광원 하나가 눈송이를 밝히는 정도: 1 / (1 + (d / radius)²) × 끝부분 smoothstep 소멸 (shaders.js pointLight 와 같은 감쇠)
@@ -85,6 +94,16 @@ const SNOW_VERTEX_SHADER = `
     for (int i = 0; i < ${SNOW_MAX_BRIDGE}; i++) {
       if (i >= uBridgeLightCount) break;
       lit += uBridgeLight * uBridgeLights[i].w * pointGlow(uBridgeLights[i].xyz - p, uBridgeFalloff);
+    }
+    if(uSpotEnabled) {
+      vec3 delta=p-uSpotPosition;
+      float d=length(delta);
+      if(d>0.001&&d<uSpotRange) {
+        float cone=smoothstep(uSpotAngles.y,uSpotAngles.x,dot(delta/d,normalize(uSpotDirection)));
+        float f=d/uSpotRange;
+        float fade=2.0/(1.0+10.0*f*f)*(1.0-smoothstep(0.8,1.0,f));
+        lit+=uSpotLight*cone*fade;
+      }
     }
     vLit = lit * visible;
     vec4 clipPosition = uViewProjectionMatrix * vec4(p, 1.0);
@@ -159,6 +178,7 @@ function initSnow(renderer, bounds) {
   ['uViewProjectionMatrix', 'uPoint', 'uWrap', 'uEye', 'uBox', 'uHeightRange',
     'uLampPositions', 'uLampCount', 'uLampLight', 'uLampFalloff',
     'uBridgeLights', 'uBridgeLightCount', 'uBridgeLight', 'uBridgeFalloff',
+    'uSpotEnabled','uSpotPosition','uSpotDirection','uSpotLight','uSpotAngles','uSpotRange',
     'uBrightness', 'uOpacity'].forEach((name) => { snow.uniforms[name] = gl.getUniformLocation(program, name); });
 
   for (let index = 0; index < snow.count; index++) {
@@ -194,7 +214,7 @@ function updateSnow(snow, dt, bounds, isInside = null) {
   for (let index = 0; index < snow.count; index++) {
     const offset = index * 3;
     snow.positions[offset] += snow.driftX[index] * dt;
-    snow.positions[offset + 1] -= snow.fallSpeeds[index] * dt;
+    snow.positions[offset + 1] -= snow.fallSpeeds[index] * SNOW_SETTINGS.fallSpeedScale * dt;
     snow.positions[offset + 2] += snow.driftZ[index] * dt;
 
     // 섬 밖(허공)으로 흘러나간 입자는 섬 안쪽 위에서 다시 생성한다.
@@ -221,7 +241,7 @@ function updateSnow(snow, dt, bounds, isInside = null) {
   for (let index = 0; index < near.count; index++) {
     const offset = index * 3;
     near.positions[offset] = wrap(near.positions[offset] + near.driftX[index] * dt, box[0]);
-    near.positions[offset + 1] = wrap(near.positions[offset + 1] - near.fallSpeeds[index] * dt, box[1]);
+    near.positions[offset + 1] = wrap(near.positions[offset + 1] - near.fallSpeeds[index] * SNOW_SETTINGS.fallSpeedScale * dt, box[1]);
     near.positions[offset + 2] = wrap(near.positions[offset + 2] + near.driftZ[index] * dt, box[2]);
   }
   gl.bindBuffer(gl.ARRAY_BUFFER, near.buffer);
@@ -269,7 +289,7 @@ function drawSnow(renderer, snow, view, projection, lighting, lights = {}) {
   const daylight = Math.max(0, Math.min(1, (lighting.diffuse - 0.08) / 0.92));
   const brightness = Math.min(1, Math.max(s.nightBrightness + (1 - s.nightBrightness) * daylight,
     snowSkyLuminance(lighting) + s.skyMargin));
-  gl.uniform1f(u.uBrightness, brightness);
+  gl.uniform1f(u.uBrightness, brightness*s.brightnessScale);
   gl.uniform1f(u.uOpacity, s.nightOpacity + (0.9 - s.nightOpacity) * daylight);
 
   // 2) 가로등·다리 등 빛 (낮에는 세기 0 → 개수 0)
@@ -292,6 +312,15 @@ function drawSnow(renderer, snow, view, projection, lighting, lights = {}) {
     gl.uniform2f(u.uBridgeFalloff, bridge.radius, bridge.range);
   }
 
+  const spot=lights.spotlight;
+  gl.uniform1i(u.uSpotEnabled,spot?.enabled?1:0);
+  if(spot?.enabled){
+    gl.uniform3fv(u.uSpotPosition,spot.position);
+    gl.uniform3fv(u.uSpotDirection,spot.direction);
+    gl.uniform3fv(u.uSpotLight,spot.color.map(c=>c*s.spotGain));
+    gl.uniform2f(u.uSpotAngles,Math.cos(spot.innerAngle),Math.cos(spot.outerAngle));
+    gl.uniform1f(u.uSpotRange,spot.range);
+  }
   gl.enableVertexAttribArray(snow.positionLocation);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);

@@ -151,6 +151,7 @@
         drawMap(renderer,map);
         drawIsland(renderer,island,map);
         if(map.shoreline)renderer.drawMesh(map.shoreline.slopeMesh,identity());
+        drawLotus(renderer,map.lotus,waterTime);
         drawDrone(renderer,drone);
       });
 
@@ -158,10 +159,14 @@
       //   Shadow Map : 탐조등 시점의 불투명 물체 (드론 자신은 제외)
       //   Scene Depth: 카메라 시점의 불투명 물체 (빛기둥이 물체 깊이까지만 산란광을 더함)
       renderSpotlightDepth(renderer, spotlight, camera,
-        () => { drawMap(renderer, map); drawIsland(renderer, island, map); },
+        () => {
+          drawMap(renderer,map);drawIsland(renderer,island,map);
+          drawLotus(renderer,map.lotus,waterTime);
+        },
         () => {
           drawMap(renderer, map);
           drawIsland(renderer, island, map);
+          drawLotus(renderer,map.lotus,waterTime);
           if (state.cameraMode !== 'firstPerson') drawDrone(renderer, drone);
         });
 
@@ -181,7 +186,7 @@
       drawSpotlightBeam(renderer, drone, spotlight, camera);   // 탐조등 빛기둥 (Volumetric, B·C)
       // 눈: 카메라 주변 층과 가로등·다리 등 빛을 받기 위해 카메라 위치와 점광원을 넘김 (C)
       if (state.snowEnabled) {
-        drawSnow(renderer, snow, camera.view, camera.projection, lighting, { eye: camera.eye, lampLights, bridgeLights });
+        drawSnow(renderer, snow, camera.view, camera.projection, lighting, { eye: camera.eye, lampLights, bridgeLights, spotlight });
       }
 
       // HUD

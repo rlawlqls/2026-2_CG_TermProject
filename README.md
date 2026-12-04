@@ -253,6 +253,11 @@ Depth Write를 끕니다. draw 이후 program·깊이·블렌딩 상태를 복�
 정적 조명 반사 지도는 unit 4~6을 사용합니다.
 카메라가 바뀌어도 같은 범위·같은 메시로 그리므로 화면/거리별 빛 판 LOD가 그림자에 영향을 주지 않습니다.
 1인칭에서도 드론은 태양 그림자를 만듭니다.
+연잎·연꽃·줄기·꽃잎은 `drawLotus()`를 태양/탐조등 Shadow Pass와 Scene Depth에도 호출해
+서로와 수면에 그림자를 만듭니다. 모든 패스에서 같은 프레임의 `waterTime`을 사용합니다.
+그림자 수신은 기존 공통 Phong Shader를 사용하며, 연꽃의 배치·색상·흔들림과 PCF/Bias 설정은 유지합니다.
+검증: `python tests/run_sun_shadow.py --hardware --lotus-check`.
+`tests/lotus-shadow-results.json`에는 낮·밤/시점별 Mesh·Model Matrix 일치와 연잎·꽃잎·수면의 픽셀 차광 검사를 기록합니다.
 
 지면·건물·수면·호숫가의 태양광 Diffuse/Specular만 그림자 가시성을 곱합니다.
 Ambient, Emissive, 달빛, 탐조등, 가로등 및 하늘/환경 반사는 그대로 계산합니다.

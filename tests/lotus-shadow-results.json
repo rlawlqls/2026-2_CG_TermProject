@@ -1,0 +1,117 @@
+{
+  "passed": true,
+  "leaves": 181,
+  "flowers": 35,
+  "frames": [
+    {
+      "hour": 12,
+      "mode": 1,
+      "draws": 639,
+      "sunDraws": 639,
+      "spotDraws": 639,
+      "sceneDraws": 639
+    },
+    {
+      "hour": 12,
+      "mode": 2,
+      "draws": 639,
+      "sunDraws": 639,
+      "spotDraws": 639,
+      "sceneDraws": 639
+    },
+    {
+      "hour": 12,
+      "mode": 3,
+      "draws": 639,
+      "sunDraws": 639,
+      "spotDraws": 639,
+      "sceneDraws": 639
+    },
+    {
+      "hour": 0,
+      "mode": 1,
+      "draws": 639,
+      "sunDraws": 0,
+      "spotDraws": 639,
+      "sceneDraws": 639
+    },
+    {
+      "hour": 0,
+      "mode": 2,
+      "draws": 639,
+      "sunDraws": 0,
+      "spotDraws": 639,
+      "sceneDraws": 639
+    },
+    {
+      "hour": 0,
+      "mode": 3,
+      "draws": 639,
+      "sunDraws": 0,
+      "spotDraws": 639,
+      "sceneDraws": 639
+    }
+  ],
+  "pixels": [
+    {
+      "caster": "leaf",
+      "receiver": "leaf",
+      "light": "sun",
+      "difference": 197471
+    },
+    {
+      "caster": "leaf",
+      "receiver": "flower",
+      "light": "sun",
+      "difference": 35093
+    },
+    {
+      "caster": "leaf",
+      "receiver": "water",
+      "light": "sun",
+      "difference": 154805
+    },
+    {
+      "caster": "leaf",
+      "receiver": "leaf",
+      "light": "spot",
+      "difference": 349895
+    },
+    {
+      "caster": "leaf",
+      "receiver": "flower",
+      "light": "spot",
+      "difference": 37703
+    },
+    {
+      "caster": "flower",
+      "receiver": "leaf",
+      "light": "sun",
+      "difference": 140468
+    },
+    {
+      "caster": "flower",
+      "receiver": "flower",
+      "light": "sun",
+      "difference": 40062
+    },
+    {
+      "caster": "flower",
+      "receiver": "water",
+      "light": "sun",
+      "difference": 113699
+    },
+    {
+      "caster": "flower",
+      "receiver": "leaf",
+      "light": "spot",
+      "difference": 420850
+    },
+    {
+      "caster": "flower",
+      "receiver": "flower",
+      "light": "spot",
+      "difference": 41756
+    }
+  ]
+}

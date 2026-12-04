@@ -38,6 +38,7 @@ def instrument_page():
     page = page.replace('<script src="common/main.js"></script>', '''<script>
     const originalMap=initMap;window.initMap=(...a)=>(window.testMap=originalMap(...a));
     const originalDrone=initDrone;window.initDrone=(...a)=>(window.testDrone=originalDrone(...a));
+    const originalSnow=initSnow;window.initSnow=(...a)=>(window.testSnow=originalSnow(...a));
     const originalIsland=initIsland;window.initIsland=(...a)=>(window.testIsland=originalIsland(...a));
     const originalSun=initSunShadow;window.initSunShadow=(...a)=>(window.testSun=originalSun(...a));
     const originalLight=getLightingAt;window.getLightingAt=(...a)=>(window.testLighting=originalLight(...a));
@@ -55,7 +56,7 @@ def instrument_page():
       return window.testRenderer=renderer;
     };
     </script><script src="common/main.js"></script>
-    <script src="tests/sun-shadow-probe.js"></script><script src="tests/water-shadow-probe.js"></script><script src="tests/sun-contact-probe.js"></script><script src="tests/grounding-probe.js"></script><script>
+    <script src="tests/sun-shadow-probe.js"></script><script src="tests/water-shadow-probe.js"></script><script src="tests/sun-contact-probe.js"></script><script src="tests/grounding-probe.js"></script><script src="tests/lotus-shadow-probe.js"></script><script>
     window.advanceFrame=()=>{
       const cb=pendingFrame;pendingFrame=null;if(!cb)throw Error('no pending app frame');
       cb(performance.now());testRenderer.gl.finish();
@@ -142,6 +143,36 @@ def main():
         else:
             raise RuntimeError('Map initialization timed out')
         evaluate('advanceFrame()')
+        if '--lotus-check' in sys.argv:
+            result=evaluate('runLotusShadowChecks()')
+            (ROOT / 'tests' / 'lotus-shadow-results.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
+            print(json.dumps(result),flush=True)
+            call('Browser.close')
+            return
+        if '--snow-check' in sys.argv:
+            result=evaluate('''(()=>{
+              const r=testRenderer,gl=r.gl,s=testSnow;
+              s.count=1;s.positions.set([0,8,0]);gl.bindBuffer(gl.ARRAY_BUFFER,s.positionBuffer);gl.bufferSubData(gl.ARRAY_BUFFER,0,s.positions);
+              const view=lookAt([0,8,10],[0,8,0],[0,1,0]),projection=perspective(Math.PI/4,1,0.5,100);
+              const sample=lights=>{
+                gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,64,64);gl.clearColor(0,0,0,1);gl.depthMask(true);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+                drawSnow(r,s,view,projection,getLightingAt(0),lights);
+                const p=new Uint8Array(64*64*4);gl.readPixels(0,0,64,64,gl.RGBA,gl.UNSIGNED_BYTE,p);
+                return p.reduce((sum,v,i)=>sum+(i%4===3?0:v),0);
+              };
+              const base=sample({}),brightness=gl.getUniform(s.program,s.uniforms.uBrightness),point=Array.from(gl.getUniform(s.program,s.uniforms.uPoint));
+              const lamp=sample({lampLights:{positions:new Float32Array([0,8,1]),count:1,color:[1,0.72,0.4],intensity:1,radius:3,range:10}});
+              const bridge=sample({bridgeLights:{positions:new Float32Array([0,8,1,1]),count:1,color:[1,0.72,0.4],intensity:1,radius:3,range:10}});
+              const spot={enabled:true,position:[0,10,0],direction:[0,-1,0],range:50,innerAngle:0.2,outerAngle:0.3,color:[1,0.72,0.4]};
+              const inside=sample({spotlight:spot}),outside=sample({spotlight:{...spot,direction:[0,1,0]}}),off=sample({spotlight:{...spot,enabled:false}});
+              if(!(base>0&&lamp>base&&bridge>base&&inside>base&&outside===base&&off===base))throw Error('Snow light response failed');
+              if(Math.abs(brightness-0.495)>0.00001||point.some((v,i)=>Math.abs(v-[88,2,6.4][i])>0.00001))throw Error('Snow size/brightness settings');
+              if(gl.getError())throw Error('Snow WebGL error');
+              return {passed:true,base,lamp,bridge,spotInside:inside,spotOutside:outside,spotOff:off,brightness,point};
+            })()''')
+            print(json.dumps(result),flush=True)
+            call('Browser.close')
+            return
         if '--grounding-audit' in sys.argv:
             result=evaluate('runGroundingAudit()')
             name='grounding-before.json' if '--before' in sys.argv else 'grounding-after.json'
