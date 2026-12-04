@@ -110,7 +110,7 @@
       }
 
       // 갱신
-      updateDrone(drone, input.keys, dt, map.bounds);
+      updateDrone(drone,input.keys,dt,map.bounds,state.cameraMode);
       // 눈은 섬 안쪽에서만 내림 (C): 지도가 로드되어 섬 외곽선이 생기면 안쪽 판정 격자를 한 번 만듦
       if (map.islandOutline && islandInsideSource !== map.islandOutline) {
         islandInside = createIslandMask(map.islandOutline);

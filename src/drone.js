@@ -3,7 +3,7 @@
 // ============================================================================
 // 드론 모델링 / 이동 (담당: B)
 // 계약: initDrone(renderer) → drone
-//       updateDrone(drone, keys, dt, bounds)
+//       updateDrone(drone, keys, dt, bounds, cameraMode = 'overview')
 //       drawDrone(renderer, drone)
 // DroneState: position [x,y,z], velocity [x,y,z], yaw (radians),
 //             yawVelocity (radians/second), pitch/roll (radians),
@@ -20,9 +20,11 @@
 // ============================================================================
 
 const DRONE_START = { position: [0, 12, 30], yaw: 0 };
-const DRONE_MOVE_SPEED = 15;
-const DRONE_CLIMB_SPEED = 10;
-const DRONE_TURN_SPEED = 1.6;
+const DRONE_MOVE_SPEED = 12;
+const DRONE_CLIMB_SPEED = 8;
+const DRONE_TURN_SPEED = 1.28;
+// 원래 최대 속도(15, 10, 1.6) 대비 30% 감소. 시점 1·2는 기존 20% 감소를 유지합니다.
+const DRONE_FIRST_PERSON_SPEEDS = Object.freeze({move:10.5,climb:7,turn:1.12});
 // 초당 반응 강도. 값이 클수록 목표 속도에 빨리 도달합니다.
 const DRONE_ACCEL_RESPONSE = 6;
 const DRONE_DECEL_RESPONSE = 9; // 상승·하강 키를 놓았을 때
@@ -116,8 +118,11 @@ function getDroneLampMatrix(drone) {
     rotationX(Math.atan2(1, 0.6)));
 }
 
-function updateDrone(drone, keys, dt, bounds) {
+function updateDrone(drone, keys, dt, bounds, cameraMode='overview') {
   if (!Number.isFinite(dt) || dt <= 0) return;
+  const moveSpeed=cameraMode==='firstPerson'?DRONE_FIRST_PERSON_SPEEDS.move:DRONE_MOVE_SPEED;
+  const climbSpeed=cameraMode==='firstPerson'?DRONE_FIRST_PERSON_SPEEDS.climb:DRONE_CLIMB_SPEED;
+  const turnSpeed=cameraMode==='firstPerson'?DRONE_FIRST_PERSON_SPEEDS.turn:DRONE_TURN_SPEED;
 
   // 기존 DroneState를 넘겨받아도 속도 상태를 안전하게 시작합니다.
   if (!drone.velocity) drone.velocity = [0, 0, 0];
@@ -133,7 +138,7 @@ function updateDrone(drone, keys, dt, bounds) {
 
   const turn = Number(keys.has('KeyQ')) - Number(keys.has('KeyE'));
   const turnStep = advanceDroneVelocity(
-    drone.yawVelocity, turn * DRONE_TURN_SPEED,
+    drone.yawVelocity, turn * turnSpeed,
     turn ? DRONE_TURN_ACCEL_RESPONSE : DRONE_TURN_DECEL_RESPONSE, dt
   );
   drone.yawVelocity = turnStep.velocity;
@@ -145,8 +150,8 @@ function updateDrone(drone, keys, dt, bounds) {
   const length = Math.hypot(forward, right) || 1;
   const sin = Math.sin(yawAtMidpoint);
   const cos = Math.cos(yawAtMidpoint);
-  const targetX = (-sin * forward + cos * right) / length * DRONE_MOVE_SPEED;
-  const targetZ = (-cos * forward - sin * right) / length * DRONE_MOVE_SPEED;
+  const targetX = (-sin * forward + cos * right) / length * moveSpeed;
+  const targetZ = (-cos * forward - sin * right) / length * moveSpeed;
   const moveResponse = forward || right ? DRONE_ACCEL_RESPONSE : DRONE_INERTIA_RESPONSE;
   const moveX = advanceDroneVelocity(drone.velocity[0], targetX, moveResponse, dt);
   const moveZ = advanceDroneVelocity(drone.velocity[2], targetZ, moveResponse, dt);
@@ -163,7 +168,7 @@ function updateDrone(drone, keys, dt, bounds) {
   drone.rotorSpeed = rotorStep.velocity;
   drone.rotorAngle = (drone.rotorAngle + rotorStep.distance) % (Math.PI * 2);
   const moveY = advanceDroneVelocity(
-    drone.velocity[1], climb * DRONE_CLIMB_SPEED,
+    drone.velocity[1], climb * climbSpeed,
     climb ? DRONE_ACCEL_RESPONSE : DRONE_DECEL_RESPONSE, dt
   );
   drone.velocity[1] = moveY.velocity;
@@ -192,8 +197,8 @@ function updateDrone(drone, keys, dt, bounds) {
   // 실제 이동 방향은 위에서 yaw와 velocity만으로 계산하므로 기울기의 영향을 받지 않습니다.
   const forwardSpeed = -Math.sin(drone.yaw) * drone.velocity[0] - Math.cos(drone.yaw) * drone.velocity[2];
   const rightSpeed = Math.cos(drone.yaw) * drone.velocity[0] - Math.sin(drone.yaw) * drone.velocity[2];
-  const pitchTarget = -DRONE_MAX_PITCH * clampDroneCoordinate(forwardSpeed / DRONE_MOVE_SPEED, -1, 1);
-  const rollTarget = -DRONE_MAX_ROLL * clampDroneCoordinate(rightSpeed / DRONE_MOVE_SPEED, -1, 1);
+  const pitchTarget = -DRONE_MAX_PITCH * clampDroneCoordinate(forwardSpeed / moveSpeed, -1, 1);
+  const rollTarget = -DRONE_MAX_ROLL * clampDroneCoordinate(rightSpeed / moveSpeed, -1, 1);
   const tiltFactor = 1 - Math.exp(-DRONE_TILT_RESPONSE * dt);
   drone.pitch += (pitchTarget - drone.pitch) * tiltFactor;
   drone.roll += (rollTarget - drone.roll) * tiltFactor;
@@ -203,9 +208,9 @@ function updateDrone(drone, keys, dt, bounds) {
   // 실제 위치는 건드리지 않고, 모델의 Y 변환에만 사인파 오프셋을 더합니다.
   // 관성 이동 및 상승·하강 중에는 속도에 비례해 호버링을 줄입니다.
   const motion = Math.max(
-    Math.hypot(drone.velocity[0], drone.velocity[2]) / DRONE_MOVE_SPEED,
-    Math.abs(drone.velocity[1]) / DRONE_CLIMB_SPEED,
-    Math.abs(drone.yawVelocity) / DRONE_TURN_SPEED
+    Math.hypot(drone.velocity[0], drone.velocity[2]) / moveSpeed,
+    Math.abs(drone.velocity[1]) / climbSpeed,
+    Math.abs(drone.yawVelocity) / turnSpeed
   );
   const fade = clampDroneCoordinate(
     (motion - DRONE_HOVER_FADE_START) / (DRONE_HOVER_FADE_END - DRONE_HOVER_FADE_START), 0, 1
