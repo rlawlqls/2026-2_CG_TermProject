@@ -61,27 +61,25 @@ const BRIDGE_SETTINGS = {
   pointIntensity: 1.15,  // 세기 × lampEmissive
   pointRadius: 0.7,      // 이 거리에서 빛이 절반 (작은 등이라 가로등 7.0 보다 훨씬 짧게)
   pointRange: 4.5,       // 이 거리 밖은 0
-  // 점광원 고르기 (getBridgeLights): 카메라 뒤쪽 등은 거리를 늘려 보고(behindPenalty), 고른 등 중 끝 순위 쪽은
-  // 세기를 서서히 줄여(selectionFade) 목록에서 빠지는 순간 이미 0 이 되게 한다.
-  behindPenalty: 2.0,    // 정확히 뒤에 있는 등은 거리 × (1 + 2) 로 본다
+  // 점광원 고르기 (getBridgeLights): 카메라 앞 방향에서 벗어난 등은 거리를 늘려 보고(pointAngleWeight),
+  // 고른 등 중 끝 순위 쪽은 세기를 서서히 줄여(selectionFade) 목록에서 빠지는 순간 이미 0 이 되게 한다.
+  pointAngleWeight: 1.0, // 옆 등은 거리 × 2, 뒤 등은 × 3 (뒤쪽 등도 가까우면 보이는 상판을 비춤)
   selectionFade: 0.8,    // 기준 거리의 80% 부터 줄이기 시작해 기준 거리(첫 탈락 등)에서 0
   footLightScale: 0.4,   // 발밑 조명 세기 (등갓 = 1)
-  // 수면 (water.js)
-  //   직접 조명·산란: 등갓 641개 전부를 라이트맵 텍스처에 한 번 구워 둔다 (createBridgeWaterLightMap).
-  //     등은 움직이지 않고 이 두 빛은 보는 방향과 무관하므로 매 프레임 계산할 필요가 없다.
-  //     굽는 동안 상판이 빛을 가리는지 검사해서, 상판 아래 수면에는 빛이 들어가지 않는다.
-  //   반사: 보는 방향에 따라 달라지므로 카메라에서 가까운 등갓 waterLights 개만 셰이더에서 계산하고,
-  //     물 위 점 → 등 사이를 상판이 막으면 반사를 지운다 (상판 마스크 텍스처).
-  //   발밑 조명은 상판 위·난간 안쪽이라 물까지 빛이 닿지 않으므로 수면 계산에서 모두 뺀다.
-  waterLights: 40,           // water.js uBridgeLights 배열 크기와 같게
-  waterLightStrength: 0.35,  // 수면을 직접 밝히는 빛 (빨리 감쇠)
-  waterLightSpecular: 1.2,   // 물결에 비친 등불 — 좁은 반사만 쓰므로(water.js) 작고 반짝이는 점·줄무늬
-  waterLightShininess: 900,  // 작은 광원이라 반사 상이 작게 — 낮으면 수면 전체가 뿌옇게 번짐
-  waterScatterStrength: 0.16, // 탁한 얕은 호수에서 물속으로 들어간 빛이 흩어져 수면이 은은하게 밝아지는 정도
-  waterScatterRadius: 1.0,   // 등 바로 아래에서 이 수평 거리면 절반
-  waterScatterRange: 3.0,    // 이 수평 거리 밖은 0
-  waterLightMapSize: 1024,   // 라이트맵 한 변 텍셀 수 (2의 거듭제곱이어야 mipmap 으로 멀리서 흐리게 보임). 약 0.22 unit/텍셀
-  deckMaskSize: 2048,        // 굽기 전용 상판 마스크 해상도 (약 0.11 unit/텍셀 — 등이 상판 테두리에서 0.15 안쪽이라 더 촘촘하게)
+  // 수면에 비친 등갓 (water.js) — 반사 광선으로 계산해 등갓 641개가 늘 모두 비친다 (createBridgeWaterMaps)
+  //   등갓 지도: 등갓 높이의 수평면에 등갓마다 작은 빛 점을 그려 둔 텍스처. 수면 점에서 반사 광선을 쏘아
+  //     그 높이에서 닿는 곳을 읽으면, 거기에 등갓이 있을 때만 밝다 = 등갓이 물에 비친 모습.
+  //   상판 마스크: 반사 광선이 상판 높이에서 상판 위를 지나면(= 상판에 막힘) 등갓·하늘 대신 다리 밑면이 비친다.
+  //   발밑 조명은 상판 위·난간 안쪽이라 물에 비치지 않으므로 등갓 지도에 넣지 않는다.
+  waterLightSpecular: 2.0,   // 물에 비친 등갓 밝기 (등갓 지도 값 1 일 때)
+  waterMapSize: 2048,        // 등갓 지도·상판 마스크 한 변 텍셀 수 (약 0.1 unit/텍셀). 2의 거듭제곱이어야 mipmap 사용 가능
+  lampReflectCore: 0.12,     // 등갓 빛 점 반지름 (가우스 σ, 등갓 유리 반폭 0.11 정도)
+  lampReflectHalo: 0.4,      // 빛 점 둘레 번짐 반지름 (σ)
+  lampReflectHaloStrength: 0.12,
+  lampReflectWaveScale: 0.35, // 등갓 반사에 쓰는 물결 법선 기울기 배율 (1 = 물결 그대로 → 고리로 흩어짐, 0 = 거울)
+  lampReflectStreak: 0.8,    // 빛 기둥 길이: 등갓 아래로 이 높이만큼 더 읽음 (화면에서 세로로 늘어남)
+  lampReflectBias: -1.0,     // 등갓 지도 mipmap 단계 보정: 음수일수록 멀리서도 선명 (0 이면 GPU 기본 선택)
+  railTopAboveDeck: 1.0,     // 반사 광선이 이 높이(상판 위)에서 상판 위를 지나면 난간을 통과한 것 (하늘 반사 일부 가림)
   // 가산 혼합 빛 판(상판·섬 바닥·발밑)은 점광원이 비추는 가까운 곳에서는 사라지고 먼 곳에서만 보인다 (거리 LOD)
   decalFadeNear: 10,
   decalFadeFar: 18,
@@ -883,7 +881,7 @@ function createBridgeMeshData(polylines, options = {}) {
     }
 
     // 등갓 빛 웅덩이: 양쪽 난간 기둥(점 i)마다 상판 위에 깐다 (appendBridgeGlowStrip). 먼 곳용 — 가까이는 점광원.
-    // 수면 빛은 등 위치로 따로 계산한다 (createBridgeWaterLightMap, water.js).
+    // 물에 비친 등갓은 반사 광선으로 따로 계산한다 (createBridgeWaterMaps, water.js).
     [1, -1].forEach((side) => {
       appendBridgeGlowStrip(parts.glow, at(side * s.poolInner), at(side * s.poolOuter), ys, closed);
     });
@@ -1085,25 +1083,24 @@ function collectBridgeLights(groups) {
   return bridgeAllLights;
 }
 
-// 셰이더 배열 크기(max)만큼 등을 고른다. 카메라를 움직여도 등이 갑자기 켜지거나 꺼지지 않게 하는 두 가지:
+// 상판 Phong 점광원으로 쓸 등을 셰이더 배열 크기(max)만큼 고른다. (수면 반사는 등갓 지도로 641개 모두 — water.js)
+// 카메라를 움직여도 등이 갑자기 켜지거나 꺼지지 않게 하는 두 가지:
 //   1) 고르는 기준이 카메라 위치·방향에 따라 "연속적으로" 바뀌는 값이어야 한다.
-//      점수 = 거리 × (1 + behindPenalty × max(0, −cosθ))   θ: 카메라 앞 방향과 등 방향 사이 각
-//      → 앞쪽 등은 거리 그대로, 뒤로 갈수록 멀게 본다 (뒤쪽 등은 보이는 곳을 비출 일이 적음).
+//      점수 = 거리 × (1 + pointAngleWeight × (1 − cosθ))   θ: 카메라 앞 방향과 등 방향 사이 각
+//      → 정면 등은 거리 그대로, 옆·뒤로 갈수록 멀게 본다 (화면 밖 등은 보이는 곳에 영향이 적음).
 //      예전처럼 "화면 안이면 먼저"로 나누면 등이 화면 테두리를 넘는 순간 순위가 뚝 바뀌었다.
 //   2) 목록 끝에서 세기를 0 으로 줄여 둔다. 기준 거리 cut = 첫 탈락 등(max+1 번째)의 점수.
 //      세기 배율 × (1 − smoothstep(selectionFade × cut, cut, 점수)) → 목록에서 빠지는 등은 이미 세기 0.
 //      k 번째로 작은 점수는 카메라가 움직일 때 연속적으로 변하므로 세기도 연속적으로 변한다.
 // 반환 positions: [x, y, z, 세기 배율] × count. 낮(lampEmissive = 0)에는 count 0 → 셰이더가 반복 없이 건너뛴다.
-// lanternsOnly: 등갓(세기 배율 1)만 고른다 — 수면 반사용 (발밑 조명은 상판에 막혀 물에 비치지 않음)
-function getBridgeLights(groups, lighting, camera, max = BRIDGE_SETTINGS.maxPointLights, lanternsOnly = false) {
+function getBridgeLights(groups, lighting, camera, max = BRIDGE_SETTINGS.maxPointLights) {
   const eye = camera.eye;
   const s = BRIDGE_SETTINGS;
   const intensity = s.pointIntensity * (lighting ? lighting.lampEmissive : 0);
   const all = groups.length ? collectBridgeLights(groups) : new Float32Array(0);
   const total = all.length / 4;
   if (intensity <= 0.001 || total === 0) return { positions: new Float32Array(0), count: 0, intensity: 0 };
-  let order = Array.from({ length: total }, (_, i) => i);
-  if (lanternsOnly) order = order.filter((i) => all[i * 4 + 3] > 0.99);
+  const order = Array.from({ length: total }, (_, i) => i);
   // view 행렬(column-major)의 셋째 행 = 카메라 z 축(world). 카메라는 −z 를 보므로 앞 방향은 그 반대
   const v = camera.view;
   const forward = [-v[2], -v[6], -v[10]];
@@ -1114,7 +1111,7 @@ function getBridgeLights(groups, lighting, camera, max = BRIDGE_SETTINGS.maxPoin
     const dz = all[i * 4 + 2] - eye[2];
     const distance = Math.hypot(dx, dy, dz);
     const cos = distance > 1e-6 ? (dx * forward[0] + dy * forward[1] + dz * forward[2]) / distance : 1;
-    scores[i] = distance * (1 + s.behindPenalty * Math.max(0, -cos));
+    scores[i] = distance * (1 + s.pointAngleWeight * (1 - cos));
   });
   order.sort((a, b) => scores[a] - scores[b]);
   const count = Math.min(max, order.length);
@@ -1128,16 +1125,15 @@ function getBridgeLights(groups, lighting, camera, max = BRIDGE_SETTINGS.maxPoin
   return { positions, count, color: s.lightColor, intensity, radius: s.pointRadius, range: s.pointRange };
 }
 
-// ---- 수면 라이트맵 (C) --------------------------------------------------------------
-// 등갓 빛이 수면에 만드는 것 중 보는 방향과 무관한 두 가지(직접 조명, 산란)를 텍스처 한 장에 미리 구워 둔다.
-//   · 등갓 641개를 모두 넣는다 → 셰이더 배열 크기 때문에 "가까운 등만" 고를 필요가 없어, 카메라를 돌려도
-//     어떤 등의 빛이 생겼다 사라지는 일이 없고, 가까운 곳·먼 곳을 다른 방식으로 그리는 경계도 없다.
-//   · 텍스처에 mipmap 을 만들어 둔다. 멀리 있는 수면은 화면에서 작으므로 GPU 가 작은(미리 평균 낸) mipmap 을
-//     골라 읽는다 → 멀리서는 빛 무늬가 흐려지지만 평균 밝기는 그대로다.
-//   · 굽는 동안 수면 점 P → 등 L 을 잇는 선분이 상판을 지나는지 검사해, 막히면 그 등의 빛을 더하지 않는다(그림자).
-//     등갓은 상판 위 난간 기둥에 있으므로 상판 아래 수면과, 상판 건너편 수면 일부가 어두워진다.
-// 값은 0~255 정수로 저장하므로 √(값/최대) 로 넣고 셰이더에서 제곱한다. 어두운 끝(빛이 사라지는 테두리)이
-// 계단처럼 끊기지 않게 작은 값에 단계를 더 많이 주는 방법이다.
+// ---- 수면 반사용 지도 (C) -----------------------------------------------------------
+// 물에 비친 등갓을 "가까운 등 몇 개"가 아니라 641개 모두 그리기 위해, 반사 광선(ray)으로 찾는다.
+//   수면 점 P 에서 보이는 반사 = P 에서 반사 방향 R 로 쏜 광선이 처음 닿는 것.
+//   등갓은 거의 모두 같은 높이(상판 위 약 2.09)에 있으므로, 광선이 그 높이에 닿는 점 Q = P + R·t 에
+//   등갓이 있으면 등갓이 비치고, 없으면 하늘이 비친다.
+//   → 등갓 높이의 수평면에 등갓마다 작은 빛 점을 그린 "등갓 지도"를 미리 만들어 두면, 셰이더는 Q 에서 한 번 읽기만 하면 된다.
+//     등 개수와 상관없이 비용이 같고, 등을 고르지 않으므로 카메라를 움직여도 반사가 생겼다 사라지지 않는다.
+//   멀리 있는 수면은 화면에서 작아 GPU 가 미리 평균 낸 작은 mipmap 을 읽는다 → 멀리서는 흐려지지만 밝기 평균은 같다.
+// 상판 마스크: 광선이 상판 높이에서 상판 위를 지나면 그 앞에서 상판에 막힌 것 → 등갓·하늘 대신 다리 밑면이 비친다.
 
 // 상판 윗면 삼각형만 [x, y, z] × 3 씩 모은다 (법선이 위를 향한 면 — 경사로도 포함되도록 y 도 보관).
 function collectBridgeDeckFootprint(deckChunks) {
@@ -1178,12 +1174,12 @@ function rasterizeBridgeDeckTriangle(grid, t, o) {
   }
 }
 
-// groups: getBridgeLightGroups(map). waterY: 수면 높이.
-// 반환 { lightMap, deckMask, rect: [최소 x, 최소 z, 1/폭, 1/깊이], max: [산란 최대, 직접 조명 최대] } 또는 null
-//   lightMap: R = √(산란/최대), G = √(직접 조명/최대)   (mipmap, 멀리서 흐리게)
-//   deckMask: 1 = 상판 아래                              (mipmap 없음, 셰이더 반사 가려짐 검사용)
-function createBridgeWaterLightMap(gl, groups, waterY) {
+// groups: getBridgeLightGroups(map). 반환 { lampMap, deckMask, rect: [최소 x, 최소 z, 1/폭, 1/깊이], lampHeight } 또는 null
+//   lampMap:  등갓 높이 수평면의 빛 점 (1 = 등갓 중심). mipmap — 멀리서 흐리게
+//   deckMask: 1 = 상판 (mipmap 없음 — 셰이더에서 조건문 안에서도 읽을 수 있게)
+function createBridgeWaterMaps(gl, groups) {
   const s = BRIDGE_SETTINGS;
+  // 등갓(세기 배율 1)만: 발밑 조명은 상판 위·난간 안쪽이라 물에 비치지 않는다
   const lanterns = [];
   groups.forEach((group) => {
     const l = group.lights || [];
@@ -1191,101 +1187,60 @@ function createBridgeWaterLightMap(gl, groups, waterY) {
   });
   if (lanterns.length === 0) return null;
 
-  // 라이트맵이 덮는 범위: 등갓 위치 + 빛이 퍼지는 거리
-  const range = s.waterScatterRange;
-  const pad = range + 1;
+  // 등갓 높이: 다리 대부분(상판 높이)의 등갓 높이 하나로 둔다. (물가 경사로의 낮은 등갓 몇 개는 위치가 조금 어긋남)
+  const lampHeight = s.deckTop + s.postHeight + s.lanternHeight * 0.5;
+
+  // 지도가 덮는 범위: 등갓 위치 + 여유
+  const pad = 2;
   const minX = Math.min(...lanterns.map((p) => p[0])) - pad;
   const minZ = Math.min(...lanterns.map((p) => p[2])) - pad;
   const sizeX = Math.max(...lanterns.map((p) => p[0])) + pad - minX;
   const sizeZ = Math.max(...lanterns.map((p) => p[2])) + pad - minZ;
+  const N = s.waterMapSize;
+  const scaleX = N / sizeX;
+  const scaleZ = N / sizeZ;
 
-  // 1) 상판 마스크 (굽기 전용, 촘촘하게): 칸마다 상판 윗면 높이, 상판이 없으면 -Infinity
-  const M = s.deckMaskSize;
+  // 1) 상판 마스크: 상판 윗면 삼각형을 칠한다
   const deck = {
-    heights: new Float32Array(M * M).fill(-Infinity), size: M, minX, minZ, scaleX: M / sizeX, scaleZ: M / sizeZ,
+    heights: new Float32Array(N * N).fill(-Infinity), size: N, minX, minZ, scaleX, scaleZ,
   };
   groups.forEach((group) => {
     const t = group.deckFootprint;
     if (t) for (let o = 0; o < t.length; o += 9) rasterizeBridgeDeckTriangle(deck, t, o);
   });
-  const deckAt = (x, z) => {
-    const i = Math.floor((x - minX) * deck.scaleX);
-    const j = Math.floor((z - minZ) * deck.scaleZ);
-    return i < 0 || j < 0 || i >= M || j >= M ? -Infinity : deck.heights[j * M + i];
-  };
+  const mask = new Uint8Array(N * N);
+  for (let k = 0; k < N * N; k++) mask[k] = deck.heights[k] > -Infinity ? 255 : 0;
 
-  // 2) 등갓마다 둘레 range 안의 라이트맵 텍셀에 빛을 더한다
-  const N = s.waterLightMapSize;
-  const scaleX = N / sizeX;
-  const scaleZ = N / sizeZ;
-  const scatter = new Float32Array(N * N);
-  const lit = new Float32Array(N * N);
-  const step = Math.min(1 / deck.scaleX, 1 / deck.scaleZ);   // 가려짐 검사 간격 = 마스크 한 칸
-  const fadeStart = range * 0.35;
-  lanterns.forEach(([lx, ly, lz]) => {
-    const h = ly - waterY;   // 등 높이 (수면 기준)
-    if (h <= 0) return;
-    // 선분이 상판 윗면(가장 높은 곳 deckTop)보다 높아지는 지점까지만 검사하면 된다
-    const tTop = Math.min(1, (s.deckTop - waterY) / h);
-    const i0 = Math.max(0, Math.floor((lx - range - minX) * scaleX));
-    const i1 = Math.min(N - 1, Math.floor((lx + range - minX) * scaleX));
-    const j0 = Math.max(0, Math.floor((lz - range - minZ) * scaleZ));
-    const j1 = Math.min(N - 1, Math.floor((lz + range - minZ) * scaleZ));
+  // 2) 등갓 지도: 등갓마다 가운데 진한 빛 점(가우스) + 옅은 번짐. 겹치면 더하고 1 에서 자름
+  const light = new Float32Array(N * N);
+  const core = s.lampReflectCore;
+  const halo = s.lampReflectHalo;
+  const reach = halo * 2.5;   // 이 밖은 거의 0
+  lanterns.forEach(([lx, , lz]) => {
+    const i0 = Math.max(0, Math.floor((lx - reach - minX) * scaleX));
+    const i1 = Math.min(N - 1, Math.floor((lx + reach - minX) * scaleX));
+    const j0 = Math.max(0, Math.floor((lz - reach - minZ) * scaleZ));
+    const j1 = Math.min(N - 1, Math.floor((lz + reach - minZ) * scaleZ));
     for (let j = j0; j <= j1; j++) {
-      const z = minZ + (j + 0.5) / scaleZ;
+      const dz = minZ + (j + 0.5) / scaleZ - lz;
       for (let i = i0; i <= i1; i++) {
-        const x = minX + (i + 0.5) / scaleX;
-        const horizontal = Math.hypot(x - lx, z - lz);
-        if (horizontal >= range) continue;
-        if (deckAt(x, z) > -Infinity) continue;   // 상판 바로 아래 수면: 빛이 닿지 않음
-        // P(x, waterY, z) → L 선분 위 점들을 따라가며, 상판 발자국 안인데 선분 높이가 상판보다 낮으면 막힘
-        const samples = Math.ceil(horizontal * tTop / step);
-        let blocked = false;
-        for (let k = 1; k <= samples && !blocked; k++) {
-          const t = tTop * k / samples;
-          blocked = waterY + h * t < deckAt(x + (lx - x) * t, z + (lz - z) * t);
-        }
-        if (blocked) continue;
-        const fade = 1 - smoothBridge(fadeStart, range, horizontal);
-        const q = horizontal / s.waterScatterRadius;
-        const distance = Math.hypot(horizontal, h);
-        const k = j * N + i;
-        // 산란: 수평 거리 감쇠 (water.js 가 매 프레임 계산하던 식 그대로)
-        scatter[k] += fade / (1 + q * q);
-        // 직접 조명: 수면 법선을 위(0, 1, 0)로 보고 N·L = h / 거리, 거리 감쇠 1/(1 + 0.8 d²)
-        lit[k] += fade * (h / distance) * 0.65 / (1 + 0.8 * distance * distance);
+        const dx = minX + (i + 0.5) / scaleX - lx;
+        const r2 = dx * dx + dz * dz;
+        light[j * N + i] += Math.exp(-r2 / (core * core)) + s.lampReflectHaloStrength * Math.exp(-r2 / (halo * halo));
       }
     }
   });
-
-  // 3) 0~255 로 저장 (√ 로 어두운 쪽 단계를 촘촘하게)
-  let maxScatter = 1e-6;
-  let maxLit = 1e-6;
-  for (let k = 0; k < N * N; k++) {
-    if (scatter[k] > maxScatter) maxScatter = scatter[k];
-    if (lit[k] > maxLit) maxLit = lit[k];
-  }
-  const pixels = new Uint8Array(N * N * 4);
-  const mask = new Uint8Array(N * N);
-  for (let j = 0; j < N; j++) {
-    const z = minZ + (j + 0.5) / scaleZ;
-    for (let i = 0; i < N; i++) {
-      const k = j * N + i;
-      pixels[k * 4] = Math.round(255 * Math.sqrt(scatter[k] / maxScatter));
-      pixels[k * 4 + 1] = Math.round(255 * Math.sqrt(lit[k] / maxLit));
-      pixels[k * 4 + 3] = 255;
-      mask[k] = deckAt(minX + (i + 0.5) / scaleX, z) > -Infinity ? 255 : 0;
-    }
-  }
+  const lampPixels = new Uint8Array(N * N);
+  for (let k = 0; k < N * N; k++) lampPixels[k] = Math.round(255 * Math.min(1, light[k]));
 
   // 배열 데이터는 텍스처 (0, 0) 이 (minX, minZ) 이므로 뒤집지 않는다 (renderer 가 켜 둔 FLIP_Y 를 잠시 끔)
   const flipY = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-  const upload = (format, data, mipmap) => {
+  const upload = (data, mipmap) => {
     const texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, format, N, N, 0, format, gl.UNSIGNED_BYTE, data);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, N, N, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, data);
     if (mipmap) gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mipmap ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -1294,10 +1249,10 @@ function createBridgeWaterLightMap(gl, groups, waterY) {
     return texture;
   };
   const result = {
-    lightMap: upload(gl.RGBA, pixels, true),
-    deckMask: upload(gl.LUMINANCE, mask, false),
+    lampMap: upload(lampPixels, true),
+    deckMask: upload(mask, false),
     rect: [minX, minZ, 1 / sizeX, 1 / sizeZ],
-    max: [maxScatter, maxLit],
+    lampHeight,
   };
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flipY);
@@ -1329,7 +1284,7 @@ window.drawBridgeParts = drawBridgeParts;
 window.drawBridgeLights = drawBridgeLights;
 window.getBridgeLightGroups = getBridgeLightGroups;
 window.getBridgeLights = getBridgeLights;
-window.createBridgeWaterLightMap = createBridgeWaterLightMap;
+window.createBridgeWaterMaps = createBridgeWaterMaps;
 window.createBridgeBuilder = createBridgeBuilder;
 window.appendBridgeGlowStrip = appendBridgeGlowStrip;
 window.appendBridgeFootLight = appendBridgeFootLight;
