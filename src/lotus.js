@@ -259,13 +259,13 @@ function createLotusPlacements(lakeRing, data) {
       const point = [center[0] + Math.cos(angle) * distance, center[1] + Math.sin(angle) * distance];
       if (!isSafe(point)) continue;
       const heightRoll = heightRandom();
-      const stemHeight = heightRoll < 0.48
+      const stemHeight = heightRoll < 0.2
         ? 0
-        : 0.06 + Math.pow(heightRandom(), 1.15) * 2.3;
-      const tiltRange = 0.055 + Math.min(stemHeight / 2.36, 1) * 0.2;
+        : 0.04 + Math.pow(heightRandom(), 1.15) * 0.66;
+      const tiltRange = 0.045 + Math.min(stemHeight / 0.7, 1) * 0.08;
       const leaf = {
         x: point[0], z: point[1],
-        size: (1.25 + random() * 1.25) * (isHugeCluster ? 1.5 : isFocusCluster ? 1.2 : isLargeCluster ? 1.12 : 1),
+        size: (1 + random()) * (isHugeCluster ? 1.35 : isFocusCluster ? 1.12 : isLargeCluster ? 1.06 : 1),
         stemHeight,
         rotation: random() * Math.PI * 2,
         tiltX: (random() - 0.5) * tiltRange,
@@ -276,10 +276,15 @@ function createLotusPlacements(lakeRing, data) {
       leaves.push(leaf);
       const flowerChance = isHugeCluster ? 0.12 : isFocusCluster ? 0.14 : isLargeCluster ? 0.16 : 0.26;
       if ((i === 1 && clusterIndex % 2 === 0) || random() < flowerChance) {
+        const flowerX = point[0] + (random() - 0.5) * 0.8;
+        const flowerZ = point[1] + (random() - 0.5) * 0.8;
+        const flowerHeightRoll = random();
+        const isFloating = flowerHeightRoll < 0.25;
         flowers.push({
-          x: point[0] + (random() - 0.5) * 0.8,
-          z: point[1] + (random() - 0.5) * 0.8,
-          height: 0.08 + random() * 0.1,
+          x: flowerX,
+          z: flowerZ,
+          height: isFloating ? 0.03 : 0.95 + ((flowerHeightRoll - 0.25) / 0.75) * 0.3,
+          isFloating,
           size: 0.82 + random() * 0.4,
           rotation: random() * Math.PI * 2,
           phase: leaf.phase,
@@ -319,7 +324,7 @@ function drawLotus(renderer, lotus, time) {
       renderer.drawMesh(lotus.meshes.stem,
         multiply(
           translation(leaf.x, waterY + leaf.stemHeight * 0.5, leaf.z),
-          scaling(0.032, leaf.stemHeight * 0.5, 0.032)
+          scaling(0.062, leaf.stemHeight * 0.5, 0.062)
         ),
         { baseColor: [0.1, 0.32, 0.11], ambient: 0.8, diffuse: 0.72, specular: 0.04, shininess: 5 });
     }
@@ -340,9 +345,11 @@ function drawLotus(renderer, lotus, time) {
 
   lotus.flowers.forEach((flower) => {
     const baseY = LOTUS_WATER_Y + Math.sin(time * 0.72 + flower.phase) * 0.014;
-    renderer.drawMesh(lotus.meshes.stem,
-      multiply(translation(flower.x, baseY + flower.height * 0.5, flower.z), scaling(0.035, flower.height * 0.5, 0.035)),
-      { baseColor: [0.12, 0.36, 0.14], ambient: 0.8, diffuse: 0.72, specular: 0.04, shininess: 5 });
+    if (!flower.isFloating) {
+      renderer.drawMesh(lotus.meshes.stem,
+        multiply(translation(flower.x, baseY + flower.height * 0.5, flower.z), scaling(0.052, flower.height * 0.5, 0.052)),
+        { baseColor: [0.12, 0.36, 0.14], ambient: 0.8, diffuse: 0.72, specular: 0.04, shininess: 5 });
+    }
     const flowerModel = multiplyAll(
       translation(flower.x, baseY + flower.height, flower.z),
       rotationY(flower.rotation),
