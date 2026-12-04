@@ -55,7 +55,7 @@ def instrument_page():
       return window.testRenderer=renderer;
     };
     </script><script src="common/main.js"></script>
-    <script src="tests/sun-shadow-probe.js"></script><script src="tests/water-shadow-probe.js"></script><script src="tests/sun-contact-probe.js"></script><script>
+    <script src="tests/sun-shadow-probe.js"></script><script src="tests/water-shadow-probe.js"></script><script src="tests/sun-contact-probe.js"></script><script src="tests/grounding-probe.js"></script><script>
     window.advanceFrame=()=>{
       const cb=pendingFrame;pendingFrame=null;if(!cb)throw Error('no pending app frame');
       cb(performance.now());testRenderer.gl.finish();
@@ -142,6 +142,13 @@ def main():
         else:
             raise RuntimeError('Map initialization timed out')
         evaluate('advanceFrame()')
+        if '--grounding-audit' in sys.argv:
+            result=evaluate('runGroundingAudit()')
+            name='grounding-before.json' if '--before' in sys.argv else 'grounding-after.json'
+            (ROOT / 'tests' / name).write_text(json.dumps(result,indent=2),encoding='utf-8')
+            print(json.dumps(result),flush=True)
+            call('Browser.close')
+            return
         if '--contact-diagnosis' in sys.argv:
             result=evaluate('runSunContactDiagnosis()')
             (ROOT / 'tests' / 'sun-contact-diagnosis.json').write_text(json.dumps(result,indent=2),encoding='utf-8')

@@ -520,9 +520,11 @@ function createPavilionRoofMeshData(footprint, center, wallTop) {
 
 function initLakePavilions(renderer, data, lakeRing, bridgePolylines) {
   return findLakePavilions(data, lakeRing, bridgePolylines).map((site) => {
+    const surfaceData=createIslandTopMeshData(site);
     const result = {
       site,
-      top: renderer.createMesh(createIslandTopMeshData(site)),
+      top: renderer.createMesh(surfaceData),
+      surfaceData,
       rock: renderer.createMesh(createIslandRockMeshData(site)),
       rails: uploadBridgeParts(renderer, createIslandRailMeshData(site)),
       pavilion: null,

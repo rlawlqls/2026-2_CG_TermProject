@@ -228,7 +228,7 @@ function createPathMeshData(pathFeatures) {
   const uvs = [];
   const indices = [];
   const pushVertex = (x, z) => {
-    positions.push(x, 0, z);
+    positions.push(x, getPathSurfaceHeight(), z);
     normals.push(0, 1, 0);
     uvs.push(x / PATH_TEXTURE_SIZE, z / PATH_TEXTURE_SIZE);
   };
@@ -389,7 +389,7 @@ function createLibraryGatePlacement(feature) {
 
 // OSM 건물 외곽선을 위로 돌출하여 지붕 상판과 외벽을 만든다.
 // 세부 지붕·기둥·창문은 이후 단계에서 대표 건물에만 추가한다.
-function createBuildingMeshData(feature) {
+function createBuildingMeshData(feature,heightAt=()=>SURFACE_HEIGHTS.grass) {
   if (feature.geometryType !== 'Polygon' || !feature.coordinates[0]) {
     throw new Error(`지원하지 않는 건물 geometry: ${feature.id}`);
   }
@@ -432,8 +432,8 @@ function createBuildingMeshData(feature) {
     const normalZ = direction * -dx / length;
     const base = positions.length / 3;
     positions.push(
-      x0, 0.05, z0,
-      x1, 0.05, z1,
+      x0, heightAt(x0,z0), z0,
+      x1, heightAt(x1,z1), z1,
       x1, height, z1,
       x0, height, z0
     );
@@ -715,9 +715,11 @@ function initMap(renderer) {
         coordinates,
       }));
       // 섬 밖 도로로 이어지는 산책로는 섬 가장자리에서 끊는다 (C, island.js)
-      map.meshes.paths = renderer.createMesh(
-        createPathMeshData(clipPathsToOutline(landPaths.concat(bridgeTailPaths), map.islandOutline))
-      );
+      const pathData=createPathMeshData(clipPathsToOutline(landPaths.concat(bridgeTailPaths),map.islandOutline));
+      map.meshes.paths=renderer.createMesh(pathData);
+      map.surfaceHeightAt=createSurfaceHeightQuery([pathData,map.library?.surfaceData,
+        ...map.pavilions.map(item=>item.surfaceData)]);
+      settleBenches(map.benches,map.surfaceHeightAt);
       const bridgeMeshData = createBridgeMeshData(shore.polylines, {
         openEnds: openBridgeEnds,
         // 둑 위 다리 끝: 여기서 땅 높이로 내려와 열어 둔다. 둑 위 구간 아래에는 돌 받침.
@@ -733,7 +735,7 @@ function initMap(renderer) {
         .filter((feature) => feature.geometryType === 'Polygon' && !isLibraryGate(feature))
         .map((feature) => ({
           feature,
-          mesh: renderer.createMesh(createBuildingMeshData(feature)),
+          mesh: renderer.createMesh(createBuildingMeshData(feature,map.surfaceHeightAt)),
           material: getBuildingMaterial(feature),
         }));
       map.meshes.windows = regularBuildings
@@ -770,7 +772,7 @@ function drawMap(renderer, map) {
   renderer.drawMesh(
     map.meshes.ground,
     map.groundUsesWorldCoordinates ? identity() :
-      multiply(translation(centerX, -0.08, centerZ), scaling(halfWidth, 1, halfDepth)),
+      multiply(translation(centerX, SURFACE_HEIGHTS.grass, centerZ), scaling(halfWidth, 1, halfDepth)),
     { texture: map.textures.grass, specular: 0.04 }
   );
 
@@ -779,9 +781,10 @@ function drawMap(renderer, map) {
   if (map.meshes.paths) {
     renderer.drawMesh(
       map.meshes.paths,
-      translation(0, 0.04, 0),
+      identity(),
       {
         baseColor: [0.68, 0.60, 0.47],
+        polygonOffset: [-1,-1], // 색상 패스만 적용. Shadow Pass는 실제 면 위치를 그대로 사용합니다.
         texture: map.textures.path,
         ambient: 0.9,
         diffuse: 0.85,

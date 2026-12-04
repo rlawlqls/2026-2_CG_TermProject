@@ -487,6 +487,15 @@ function createRenderer(gl) {
         gl.blendFuncSeparate(srcRGB, dstRGB, srcAlpha, dstAlpha);
         if (!blendEnabled) gl.disable(gl.BLEND);
       }
+    } else if(m.polygonOffset) {
+      // 지면과 거의 같은 높이인 포장면의 Z-fighting만 처리합니다. 깊이 패스는 위에서 반환됩니다.
+      const enabled=gl.isEnabled(gl.POLYGON_OFFSET_FILL);
+      const factor=gl.getParameter(gl.POLYGON_OFFSET_FACTOR),units=gl.getParameter(gl.POLYGON_OFFSET_UNITS);
+      gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(...m.polygonOffset);
+      try {gl.drawElements(gl.TRIANGLES,mesh.indexCount,gl.UNSIGNED_SHORT,0);}
+      finally {
+        gl.polygonOffset(factor,units);if(!enabled)gl.disable(gl.POLYGON_OFFSET_FILL);
+      }
     } else {
       gl.drawElements(gl.TRIANGLES, mesh.indexCount, gl.UNSIGNED_SHORT, 0);
     }

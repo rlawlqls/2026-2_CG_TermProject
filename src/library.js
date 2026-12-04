@@ -554,9 +554,11 @@ function initLibrary(renderer, data, bridgePolylines) {
   const toGpu = (parts) => Object.fromEntries(
     Object.entries(parts).map(([key, meshData]) => [key, renderer.createMesh(meshData)])
   );
+  const siteData=createLibrarySiteMeshes(info.site);
   const library = {
     info,
-    site: toGpu(createLibrarySiteMeshes(info.site)),
+    site: toGpu(siteData),
+    surfaceData:siteData.top,
     building: toGpu(createLibraryMeshes(info)),
     walls: toGpu(createLibraryWallMeshes(info, clipped.openEnds)),
   };

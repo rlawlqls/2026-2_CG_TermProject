@@ -6,7 +6,7 @@ const SHORELINE_SETTINGS = Object.freeze({
   wetColor: [0.31, 0.29, 0.22], dryColor: [0.59, 0.53, 0.39],
 
   // 경사면·수심 (수심 프로파일은 water.js의 lakeDepthProfile()이 공유)
-  landY: -0.08,          // 기존 잔디 높이
+  landY: SURFACE_HEIGHTS.grass,
   slopeWidth: 6,         // 외곽선에서 얕은 턱까지 경사면 폭
   shelfDepthRatio: 0.55, // 경사면이 끝나는 지점의 깊이 = maxDepth × 비율
   deepWidth: 30,         // 외곽선에서 최대 깊이에 도달하는 거리

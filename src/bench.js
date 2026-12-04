@@ -125,6 +125,17 @@ function initBenches(renderer, data, landPaths, lakeRing, trees, lamps) {
   };
 }
 
+function settleBenches(benches,heightAt){
+  for(const bench of benches.placements){
+    const root=multiply(translation(bench.x,0,bench.z),rotationY(bench.yaw));
+    bench.footHeights=[];
+    for(const x of [-1.58,1.58])for(const z of [-0.46,0.46]){
+      const p=transformPoint(root,[x,0,z]);bench.footHeights.push(heightAt(p[0],p[2]));
+    }
+    bench.baseY=Math.min(...bench.footHeights);
+  }
+}
+
 function drawBenches(renderer, benches) {
   if (!benches) return;
   const wood = {
@@ -134,7 +145,8 @@ function drawBenches(renderer, benches) {
     baseColor: [0.1, 0.12, 0.12], ambient: 0.68, diffuse: 0.72, specular: 0.5, shininess: 38,
   };
   benches.placements.forEach((bench) => {
-    const root = multiply(translation(bench.x, 0.04, bench.z), rotationY(bench.yaw));
+    const baseY=bench.baseY??SURFACE_HEIGHTS.grass;
+    const root = multiply(translation(bench.x, baseY, bench.z), rotationY(bench.yaw));
     const part = (x, y, z, sx, sy, sz, extraRotation = null) => multiplyAll(
       root,
       translation(x, y, z),
@@ -155,13 +167,16 @@ function drawBenches(renderer, benches) {
       );
     }
     // 좌판과 등받이의 양 끝을 감싸는 일체형 검정 금속 측면 프레임.
-    [-1.58, 1.58].forEach((x) => {
+    [-1.58, 1.58].forEach((x,index) => {
       renderer.drawMesh(benches.cube, part(x, 0.42, -0.34, 0.075, 0.4, 0.075, rotationX(0.2)), metal);
       renderer.drawMesh(benches.cube, part(x, 0.42, 0.34, 0.075, 0.4, 0.075, rotationX(-0.16)), metal);
       renderer.drawMesh(benches.cube, part(x, 0.77, 0, 0.085, 0.075, 0.52), metal);
       renderer.drawMesh(benches.cube, part(x, 1.265, 0.52, 0.085, 0.42, 0.055), metal);
-      renderer.drawMesh(benches.cube, part(x, 0.07, -0.46, 0.13, 0.035, 0.12), metal);
-      renderer.drawMesh(benches.cube, part(x, 0.07, 0.46, 0.13, 0.035, 0.12), metal);
+      // 받침발의 실제 밑면(local center - halfHeight)이 각 설치 면에 닿도록 합니다.
+      const front=(bench.footHeights?.[index*2]??baseY)-baseY;
+      const back=(bench.footHeights?.[index*2+1]??baseY)-baseY;
+      renderer.drawMesh(benches.cube, part(x, front+0.035, -0.46, 0.13, 0.035, 0.12), metal);
+      renderer.drawMesh(benches.cube, part(x, back+0.035, 0.46, 0.13, 0.035, 0.12), metal);
     });
   });
 }
