@@ -186,6 +186,8 @@ function createLotusFlowerMeshes() {
 
 function createLotusPlacements(lakeRing, data) {
   const random = lotusRandom(20261204);
+  const focusRandom = lotusRandom(20261205);
+  const heightRandom = lotusRandom(20261206);
   const minX = Math.min(...lakeRing.map((point) => point[0]));
   const maxX = Math.max(...lakeRing.map((point) => point[0]));
   const minZ = Math.min(...lakeRing.map((point) => point[1]));
@@ -208,31 +210,72 @@ function createLotusPlacements(lakeRing, data) {
     if (clusters.some((other) => Math.hypot(point[0] - other[0], point[1] - other[1]) < 16)) continue;
     clusters.push(point);
   }
+  for (let attempt = 0; attempt < 2400 && clusters.length < 13; attempt++) {
+    const point = [minX + random() * (maxX - minX), minZ + random() * (maxZ - minZ)];
+    if (!isSafe(point, 17)) continue;
+    if (clusters.some((other) => Math.hypot(point[0] - other[0], point[1] - other[1]) < 25)) continue;
+    clusters.push(point);
+  }
+  const hugeClusterEnd = clusters.length;
+  const focusTarget = [
+    minX + (maxX - minX) * 0.5,
+    minZ + (maxZ - minZ) * 0.62,
+  ];
+  let focusCenter = null;
+  let focusScore = Infinity;
+  for (let attempt = 0; attempt < 900; attempt++) {
+    const point = [
+      focusTarget[0] + (focusRandom() - 0.5) * (maxX - minX) * 0.38,
+      focusTarget[1] + (focusRandom() - 0.5) * (maxZ - minZ) * 0.32,
+    ];
+    if (!isSafe(point, 12)) continue;
+    if (clusters.some((other) => Math.hypot(point[0] - other[0], point[1] - other[1]) < 15)) continue;
+    const score = Math.hypot(point[0] - focusTarget[0], point[1] - focusTarget[1]);
+    if (score < focusScore) {
+      focusCenter = point;
+      focusScore = score;
+    }
+  }
+  const focusClusterIndex = clusters.length;
+  if (focusCenter) clusters.push(focusCenter);
 
   const leaves = [];
   const flowers = [];
   clusters.forEach((center, clusterIndex) => {
-    const isLargeCluster = clusterIndex % 3 === 0;
-    const count = isLargeCluster
-      ? 11 + Math.floor(random() * 4)
-      : 5 + Math.floor(random() * 4);
-    const spread = isLargeCluster ? 9.5 : 7.5;
+    const isFocusCluster = clusterIndex === focusClusterIndex;
+    const isHugeCluster = clusterIndex >= 11 && clusterIndex < hugeClusterEnd;
+    const isLargeCluster = !isHugeCluster && !isFocusCluster && clusterIndex % 3 === 0;
+    const count = isFocusCluster
+      ? 30 + Math.floor(random() * 6)
+      : isHugeCluster
+      ? 30 + Math.floor(random() * 7)
+      : isLargeCluster
+        ? 11 + Math.floor(random() * 4)
+        : 5 + Math.floor(random() * 4);
+    const spread = isFocusCluster ? 9 : isHugeCluster ? 16 : isLargeCluster ? 9.5 : 7.5;
     for (let i = 0; i < count; i++) {
       const angle = random() * Math.PI * 2;
       const distance = Math.sqrt(random()) * spread;
       const point = [center[0] + Math.cos(angle) * distance, center[1] + Math.sin(angle) * distance];
       if (!isSafe(point)) continue;
+      const heightRoll = heightRandom();
+      const stemHeight = heightRoll < 0.48
+        ? 0
+        : 0.06 + Math.pow(heightRandom(), 1.15) * 2.3;
+      const tiltRange = 0.055 + Math.min(stemHeight / 2.36, 1) * 0.2;
       const leaf = {
         x: point[0], z: point[1],
-        size: (1.25 + random() * 1.25) * (isLargeCluster ? 1.12 : 1),
+        size: (1.25 + random() * 1.25) * (isHugeCluster ? 1.5 : isFocusCluster ? 1.2 : isLargeCluster ? 1.12 : 1),
+        stemHeight,
         rotation: random() * Math.PI * 2,
-        tiltX: (random() - 0.5) * 0.055,
-        tiltZ: (random() - 0.5) * 0.055,
+        tiltX: (random() - 0.5) * tiltRange,
+        tiltZ: (random() - 0.5) * tiltRange,
         phase: random() * Math.PI * 2,
         color: Math.floor(random() * 3),
       };
       leaves.push(leaf);
-      if ((i === 1 && clusterIndex % 2 === 0) || random() < (isLargeCluster ? 0.16 : 0.26)) {
+      const flowerChance = isHugeCluster ? 0.12 : isFocusCluster ? 0.14 : isLargeCluster ? 0.16 : 0.26;
+      if ((i === 1 && clusterIndex % 2 === 0) || random() < flowerChance) {
         flowers.push({
           x: point[0] + (random() - 0.5) * 0.8,
           z: point[1] + (random() - 0.5) * 0.8,
@@ -270,7 +313,16 @@ function drawLotus(renderer, lotus, time) {
   if (!lotus) return;
   const leafColors = [[0.12, 0.38, 0.12], [0.22, 0.52, 0.14], [0.1, 0.32, 0.18]];
   lotus.leaves.forEach((leaf) => {
-    const y = LOTUS_WATER_Y + Math.sin(time * 0.72 + leaf.phase) * 0.014;
+    const waterY = LOTUS_WATER_Y + Math.sin(time * 0.72 + leaf.phase) * 0.014;
+    const y = waterY + leaf.stemHeight;
+    if (leaf.stemHeight > 0) {
+      renderer.drawMesh(lotus.meshes.stem,
+        multiply(
+          translation(leaf.x, waterY + leaf.stemHeight * 0.5, leaf.z),
+          scaling(0.032, leaf.stemHeight * 0.5, 0.032)
+        ),
+        { baseColor: [0.1, 0.32, 0.11], ambient: 0.8, diffuse: 0.72, specular: 0.04, shininess: 5 });
+    }
     const model = multiplyAll(
       translation(leaf.x, y, leaf.z),
       rotationY(leaf.rotation),
