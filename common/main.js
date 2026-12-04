@@ -179,7 +179,10 @@
       drawBridgeLights(renderer, [map.bridge, ...(map.pavilions || []).map((item) => item.rails)]);
       drawLampBeams(renderer, map.lamps, lighting.lampEmissive, lampLights.color);   // 가로등 빛 기둥 (C)
       drawSpotlightBeam(renderer, drone, spotlight, camera);   // 탐조등 빛기둥 (Volumetric, B·C)
-      if (state.snowEnabled) drawSnow(renderer, snow, camera.view, camera.projection, lighting);
+      // 눈: 카메라 주변 층과 가로등·다리 등 빛을 받기 위해 카메라 위치와 점광원을 넘김 (C)
+      if (state.snowEnabled) {
+        drawSnow(renderer, snow, camera.view, camera.projection, lighting, { eye: camera.eye, lampLights, bridgeLights });
+      }
 
       // HUD
       const p = drone.position.map((v) => v.toFixed(1)).join(', ');
