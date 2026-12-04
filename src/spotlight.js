@@ -19,11 +19,11 @@ const DRONE_SPOT_OUTER_DEG = 30;
 
 // 빛기둥(공기 중 산란광) 설정
 //   최초 Volumetric 구현(산란 세기 0.05, 별도 강도 배율 없음 = 1.0)을 기준으로
-//   밀도 40%, 강도 60% 를 한 번만 적용한 값입니다.
+//   밀도 40%, 강도 66% 를 한 번만 적용한 값입니다.
 const SPOTLIGHT_BEAM = Object.freeze({
   scatteringDensity: 0.05 * 0.4,   // σ: 단위 길이당 산란·소멸 계수 (최초 0.05 의 40%)
-  scatteringStrength: 1.0 * 0.6,   // 산란광 밝기 배율 (최초 1.0 의 60%)
-  maxContribution: 0.15,           // 가산 혼합으로 화면에 더할 수 있는 최대 밝기
+  scatteringStrength: 1.0 * 0.66,  // 산란광 밝기 배율 (기존 0.6 대비 10% 증가)
+  maxContribution: 0.165,          // 가산 혼합 최대 밝기 (기존 0.15 대비 10% 증가)
   edgeFade: [0.65, 1.0],           // 외곽 감쇠: 1 − smoothstep(0.65, 1.0, 반지름 비율)
   distanceExponent: 1.5,           // 거리 감쇠 1 / (1 + 10·(d/range)^1.5)
   endFade: [0.8, 1.0],             // 끝부분 fade-out: 전체 길이의 80~100%

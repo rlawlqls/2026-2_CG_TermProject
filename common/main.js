@@ -162,7 +162,7 @@
       // 1인칭 시점에서는 카메라가 드론 코 앞에 있어 몸체·로터가 화면을 가리므로 드론을 그리지 않음 (C)
       if (state.cameraMode !== 'firstPerson') drawDrone(renderer, drone);
       drawShoreline(renderer, map, camera, lighting);
-      drawWater(renderer, map, camera, lighting, spotlight, waterTime);
+      drawWater(renderer, map, camera, lighting, spotlight, waterTime, state.cameraMode);
       drawLotus(renderer, map.lotus, waterTime);
       // 다리·정자 섬 난간 등갓의 빛(상판·수면 빛, 빛 번짐). 수면에 가려지지 않게 물 다음에 그림 (C)
       drawBridgeLights(renderer, [map.bridge, ...(map.pavilions || []).map((item) => item.rails)]);

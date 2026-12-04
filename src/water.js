@@ -3,18 +3,22 @@
 // 수면만의 설정. 높이는 기존 호수 y=0.02를 기준으로 합니다.
 const WATER_SETTINGS = Object.freeze({
   // 물결: 정점 변위와 법선은 같은 waterWave()에서 나오며, 세부 잔물결은 fragment shader에서만 더합니다.
-  amplitude: 0.08, speed: 2.5, opacity: 0.44,
+  amplitude: 0.12, speed: 2.5, opacity: 0.44,
   waveFrequency: 2.5,      // waterWave() 공간 주파수 배율 (파장 약 5.6~11.4 unit)
-  detailStrength: 0.07,    // fragment 세부 잔물결의 기울기 세기 (rms 약 1.8°, 최대 약 6.7°)
+  detailStrength: 0.09,    // fragment 세부 잔물결의 기울기 세기
   detailFadeStart: 25, detailFadeEnd: 140, // 이 거리 사이에서 세부 잔물결을 줄여 먼 곳의 깜빡임 방지
-  maxSlope: 0.22,          // 합성 기울기 상한(약 12°). 과도한 굴곡 방지
+  maxSlope: 0.28,          // 합성 기울기 상한(약 15.6°). 과도한 굴곡 방지
   // 환경(하늘) 반사: 해 높이에 따라 낮 값 ↔ 밤 값으로 부드럽게 바뀝니다.
   dayReflection: 0.65, nightReflection: 0.42,
   // 주광원 Specular. 낮에는 해 원반 색(정오 흰색 → 일출·노을 주황), 밤에는 달빛 색을 씁니다.
   sunSpecular: 1.8, sunShininess: 110,
   moonSpecular: 0.7, moonShininess: 220, moonColor: [0.78, 0.86, 1.0],
-  // 드론 탐조등 Specular
+  // 드론 탐조등 Specular: 전체 시점/기존 호출은 기본값, 추적·1인칭만 강화합니다.
   spotSpecular: 1.6, spotShininess: 110,
+  spotProfiles: Object.freeze({
+    follow: Object.freeze({ spotSpecular: 3.2, spotShininess: 60 }),
+    firstPerson: Object.freeze({ spotSpecular: 4.0, spotShininess: 45 }),
+  }),
   normalStrength: 0.08, textureScale: 0.09,
   surfaceY: 0.02,
   color: [0.05, 0.25, 0.48], // 호수 전체 수면 색(가장자리·중심부 동일)
@@ -449,7 +453,7 @@ function initWater(renderer,lakeData,surfaceData=null) {
     textures:createWaterTextures(gl),environment:gl.createTexture(),environmentKey:null};
 }
 
-function drawWater(renderer,map,camera,lighting,spotlight,time) {
+function drawWater(renderer,map,camera,lighting,spotlight,time,cameraMode='overview') {
   if(!map.water) return;
   const water=map.water, gl=renderer.gl, u=water.uniforms;
   const previous={program:gl.getParameter(gl.CURRENT_PROGRAM),active:gl.getParameter(gl.ACTIVE_TEXTURE),
@@ -473,13 +477,14 @@ function drawWater(renderer,map,camera,lighting,spotlight,time) {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,water.mesh.index);
     gl.uniformMatrix4fv(u.uVP,false,multiply(camera.projection,camera.view));
     const reflection=getWaterReflection(lighting);
+    const spotReflection=WATER_SETTINGS.spotProfiles[cameraMode] || WATER_SETTINGS;
     const floats={uTime:time*WATER_SETTINGS.speed,uAmplitude:WATER_SETTINGS.amplitude,
       uWaveFrequency:WATER_SETTINGS.waveFrequency,uDetailStrength:WATER_SETTINGS.detailStrength,
       uMaxSlope:WATER_SETTINGS.maxSlope,
       uShoreRippleStrength:WATER_SETTINGS.shoreRippleStrength,uShoreOpacity:WATER_SETTINGS.shoreOpacity,
       uNormalStrength:WATER_SETTINGS.normalStrength,uOpacity:WATER_SETTINGS.opacity,
       uReflection:reflection.environment,uKeySpecular:reflection.keySpecular,uKeyShininess:reflection.keyShininess,
-      uSpotSpecular:WATER_SETTINGS.spotSpecular,uSpotShininess:WATER_SETTINGS.spotShininess,
+      uSpotSpecular:spotReflection.spotSpecular,uSpotShininess:spotReflection.spotShininess,
       uLampSpecular:WATER_SETTINGS.lampSpecular*lighting.lampEmissive,uLampShininess:WATER_SETTINGS.lampShininess,
       uTextureScale:WATER_SETTINGS.textureScale,
       uDeepOpacity:WATER_SETTINGS.deepOpacity,uDiffuse:lighting.diffuse};
