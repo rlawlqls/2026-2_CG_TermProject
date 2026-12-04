@@ -3,7 +3,7 @@
 > Term Project · Computer Graphics 2026 · JBNU CS&AI
 > 제출 마감: 2026년 12월 18일 23:59:59
 
-## 덕진공원 Low-poly 3D 드론 탐사 시뮬레이터
+## 덕진공원 3D 드론 탐사 시뮬레이터
 
 3인 팀 프로젝트. WebGL 1 + GLSL, Three.js 미사용.
 상세 계획: [deokjin_park_project_plan.md](deokjin_park_project_plan.md)
