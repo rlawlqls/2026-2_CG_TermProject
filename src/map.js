@@ -622,6 +622,7 @@ function initMap(renderer) {
     loadError: null,
     trees: [],
     lamps: [],
+    benches: null,
     libraryGates: [],
     pavilions: [],
     library: null,
@@ -688,6 +689,14 @@ function initMap(renderer) {
       );
       if (map.library) pavilionBuildingIds.add(map.library.info.building.id);
       const landPaths = data.paths.filter((feature) => !skippedPathIds.has(feature.id));
+      map.benches = initBenches(
+        renderer,
+        data,
+        landPaths,
+        lake.coordinates[0],
+        map.trees,
+        map.lamps
+      );
       // 섬 가장자리에 닿는 다리 끝은 가로 난간으로 막지 않고 통로로 연다.
       const openBridgeEnds = pavilionSites.flatMap((site) =>
         site.entrances.map((entrance) => entrance.point)
@@ -781,6 +790,8 @@ function drawMap(renderer, map) {
       }
     );
   }
+
+  drawBenches(renderer, map.benches);
 
   if (map.bridge) drawBridge(renderer, map.bridge);
 
