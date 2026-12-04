@@ -40,8 +40,17 @@ function createBenchPlacements(data, landPaths, lakeRing, trees, lamps) {
     ? feature.coordinates[0]
     : []);
   const candidates = [];
-  const distanceToPaths = (point) => Math.min(...paths.flatMap((line) =>
-    line.slice(0, -1).map((a, index) => benchDistanceToSegment(point, a, line[index + 1]).distance)));
+  const nearestPathSegment = (point) => {
+    let nearest = { distance: Infinity, dx: 1, dz: 0 };
+    paths.forEach((line) => line.slice(0, -1).forEach((a, index) => {
+      const b = line[index + 1];
+      const result = benchDistanceToSegment(point, a, b);
+      if (result.distance < nearest.distance) {
+        nearest = { distance: result.distance, dx: b[0] - a[0], dz: b[1] - a[1] };
+      }
+    }));
+    return nearest;
+  };
   const farFrom = (point, points, minimum) => points.every(([x, z]) =>
     Math.hypot(point[0] - x, point[1] - z) >= minimum);
 
@@ -67,11 +76,17 @@ function createBenchPlacements(data, landPaths, lakeRing, trees, lamps) {
           if (!farFrom(point, buildingPoints, 5.5)) return;
           if (!farFrom(point, trees, 3.4) || !farFrom(point, lamps, 3.6)) return;
           // 교차 산책로 한가운데 놓이는 후보를 제외한다. 원래 산책로와는 중심에서 3 떨어져 있다.
-          if (distanceToPaths(point) < 2.45) return;
+          const nearestPath = nearestPathSegment(point);
+          if (nearestPath.distance < 2.45) return;
           const lake = benchNearestPointOnRing(point, lakeRing);
           // 호숫가 자연석 위에 걸치지 않도록 돌 경계보다 육지 쪽 후보만 사용한다.
           if (lake.distance < 4.5 || lake.distance > 30) return;
-          candidates.push({ point, lakePoint: lake.point, lakeDistance: lake.distance });
+          candidates.push({
+            point,
+            lakePoint: lake.point,
+            lakeDistance: lake.distance,
+            pathYaw: Math.atan2(-nearestPath.dz, nearestPath.dx),
+          });
         });
         nextDistance += spacing;
       }
@@ -89,11 +104,15 @@ function createBenchPlacements(data, landPaths, lakeRing, trees, lamps) {
     ) >= 20)) return;
     const towardLakeX = candidate.lakePoint[0] - candidate.point[0];
     const towardLakeZ = candidate.lakePoint[1] - candidate.point[1];
+    let yaw = candidate.pathYaw;
+    const frontX = -Math.sin(yaw);
+    const frontZ = -Math.cos(yaw);
+    // 산책로와 평행한 두 방향 중 좌석 앞면(local -Z)이 호수를 향하는 쪽을 고른다.
+    if (frontX * towardLakeX + frontZ * towardLakeZ < 0) yaw += Math.PI;
     placements.push({
       x: candidate.point[0],
       z: candidate.point[1],
-      // 벤치의 앞쪽은 local -Z 방향이다.
-      yaw: Math.atan2(-towardLakeX, -towardLakeZ),
+      yaw,
     });
   });
   return placements;
