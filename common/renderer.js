@@ -27,6 +27,7 @@ const DEFAULT_MATERIAL = {
 };
 
 function createRenderer(gl) {
+  const shadowDerivatives=gl.getExtension('OES_standard_derivatives');
   // ---- HW2 app.js: createShader / createProgram ----------------------------
   function createShader(type, source) {
     const shader = gl.createShader(type);
@@ -43,6 +44,9 @@ function createRenderer(gl) {
   }
 
   function createProgram(vertexSource, fragmentSource) {
+    // 그림자 깊이 보정은 bump/보간 법선 대신 실제 rasterized triangle의 기울기를 씁니다.
+    if(shadowDerivatives&&fragmentSource.includes('float sunShadowVisibility('))
+      fragmentSource='#extension GL_OES_standard_derivatives : enable\n#define SUN_SHADOW_DERIVATIVES\n'+fragmentSource;
     const program = gl.createProgram();
     gl.attachShader(program, createShader(gl.VERTEX_SHADER, vertexSource));
     gl.attachShader(program, createShader(gl.FRAGMENT_SHADER, fragmentSource));
@@ -74,6 +78,9 @@ function createRenderer(gl) {
     'uSpotEnabled', 'uSpotPosition', 'uSpotDirection',
     'uSpotCosInner', 'uSpotCosOuter', 'uSpotRange', 'uSpotColor',
     'uSpotShadowEnabled', 'uSpotShadowMatrix', 'uSpotShadowMap', 'uSpotShadowNearFar', 'uSpotShadowTexel',
+    'uSunShadowEnabled','uSunShadowMap','uSunShadowMatrix','uSunShadowTexel','uSunShadowStrength','uSunShadowBias',
+    'uSunShadowBiasLimit',
+    'uSunShadowRadius',
     'uLampCount', 'uLampPositions', 'uLampColor', 'uLampIntensity', 'uLampRadius', 'uLampRange',
     'uBridgeLightCount', 'uBridgeLights', 'uBridgeLightColor', 'uBridgeLightIntensity',
     'uBridgeLightRadius', 'uBridgeLightRange', 'uDecalFade',
@@ -138,6 +145,11 @@ function createRenderer(gl) {
     if (!target) return;
     const viewport = gl.getParameter(gl.VIEWPORT);
     const program = gl.getParameter(gl.CURRENT_PROGRAM);
+    const previous={framebuffer:gl.getParameter(gl.FRAMEBUFFER_BINDING),
+      colorMask:gl.getParameter(gl.COLOR_WRITEMASK),depthWrite:gl.getParameter(gl.DEPTH_WRITEMASK),
+      depthTest:gl.isEnabled(gl.DEPTH_TEST),polygonOffset:gl.isEnabled(gl.POLYGON_OFFSET_FILL),
+      cull:gl.isEnabled(gl.CULL_FACE),cullMode:gl.getParameter(gl.CULL_FACE_MODE),
+      factor:gl.getParameter(gl.POLYGON_OFFSET_FACTOR),units:gl.getParameter(gl.POLYGON_OFFSET_UNITS)};
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
     gl.viewport(0, 0, target.width, target.height);
     gl.colorMask(false, false, false, false);
@@ -147,7 +159,8 @@ function createRenderer(gl) {
     if (options.polygonOffset) {
       gl.enable(gl.POLYGON_OFFSET_FILL);
       gl.polygonOffset(options.polygonOffset[0], options.polygonOffset[1]);
-    }
+    } else gl.disable(gl.POLYGON_OFFSET_FILL);
+    if(options.cullFace===false)gl.disable(gl.CULL_FACE);
     gl.useProgram(depthProgram);
     gl.uniformMatrix4fv(depthUniforms.viewProjection, false, viewProjection);
     // 다른 셰이더가 켜 둔 normal·uv 배열이 남아 있으면 크기 검사에 걸릴 수 있어 위치 외에는 끕니다.
@@ -157,9 +170,13 @@ function createRenderer(gl) {
       drawScene();
     } finally {
       depthMode = false;
-      gl.disable(gl.POLYGON_OFFSET_FILL);
-      gl.colorMask(true, true, true, true);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      if(previous.cull)gl.enable(gl.CULL_FACE);else gl.disable(gl.CULL_FACE);
+      gl.cullFace(previous.cullMode);
+      if(previous.polygonOffset)gl.enable(gl.POLYGON_OFFSET_FILL);else gl.disable(gl.POLYGON_OFFSET_FILL);
+      gl.polygonOffset(previous.factor,previous.units);
+      gl.colorMask(...previous.colorMask);gl.depthMask(previous.depthWrite);
+      if(previous.depthTest)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, previous.framebuffer);
       gl.viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
       gl.useProgram(program);
     }
@@ -378,6 +395,7 @@ function createRenderer(gl) {
     const shadow = spotlight.enabled ? spotlight.shadow : null;
     gl.uniform1i(u.uSpotShadowEnabled, shadow ? 1 : 0);
     if (shadow) bindSpotShadow(u, shadow);
+    bindSunShadow(u,lighting.sunShadow);
 
     setLampLights(lampLights, camera.eye);
     setBridgeLights(bridgeLights);
@@ -394,6 +412,22 @@ function createRenderer(gl) {
     gl.uniformMatrix4fv(uniforms.uSpotShadowMatrix, false, shadow.matrix);
     gl.uniform2f(uniforms.uSpotShadowNearFar, shadow.near, shadow.far);
     gl.uniform1f(uniforms.uSpotShadowTexel, 1 / shadow.size);
+  }
+
+  // 태양광 전용 unit 7. 수면/탐조등/정적 조명 지도(unit 0~6)와 독립입니다.
+  function bindSunShadow(uniforms, shadow) {
+    gl.uniform1i(uniforms.uSunShadowEnabled,shadow?1:0);
+    if(!shadow) return;
+    const previousUnit=gl.getParameter(gl.ACTIVE_TEXTURE);
+    gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,shadow.texture);
+    gl.activeTexture(previousUnit);
+    gl.uniform1i(uniforms.uSunShadowMap,7);
+    gl.uniformMatrix4fv(uniforms.uSunShadowMatrix,false,shadow.matrix);
+    gl.uniform1f(uniforms.uSunShadowTexel,1/shadow.size);
+    gl.uniform1f(uniforms.uSunShadowStrength,shadow.strength);
+    gl.uniform2f(uniforms.uSunShadowBias,shadow.bias,shadow.slopeBias);
+    gl.uniform1f(uniforms.uSunShadowBiasLimit,shadow.biasLimit);
+    gl.uniform1f(uniforms.uSunShadowRadius,shadow.pcfRadius??1);
   }
 
   function drawMesh(mesh, modelMatrix, material = {}) {
@@ -472,6 +506,7 @@ function createRenderer(gl) {
     createDepthTarget,   // 탐조등 Shadow Map · Scene Depth 용 깊이 Framebuffer
     renderDepth,
     bindSpotShadow,
+    bindSunShadow,
     depthSupported: Boolean(depthTextureExt),
     getViewProjectionMatrix: () => viewProjectionMatrix,
     // 가로등 예: emissive: LAMP_COLOR.map((c) => c * renderer.getLighting().lampEmissive)

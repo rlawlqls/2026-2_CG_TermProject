@@ -43,6 +43,70 @@ const SPOT_SHADOW_GLSL = `
   }
 `;
 
+// Orthographic 태양광 그림자. 깊이를 선형화하지 않고 texture의 [0,1] 값과 직접 비교합니다.
+// 탐조등의 원근 깊이/월드 거리 bias와 섞지 않습니다.
+// 3×3 PCF의 비교 결과를 bilinear 보간합니다. 중복 texel을 합쳐 16회 조회합니다.
+const SUN_SHADOW_GLSL = `
+  uniform bool uSunShadowEnabled;
+  #ifdef GL_FRAGMENT_PRECISION_HIGH
+  uniform highp sampler2D uSunShadowMap;
+  uniform highp mat4 uSunShadowMatrix;
+  #else
+  uniform sampler2D uSunShadowMap;
+  uniform mat4 uSunShadowMatrix;
+  #endif
+  uniform float uSunShadowTexel;
+  uniform float uSunShadowStrength;
+  uniform vec2 uSunShadowBias;
+  uniform float uSunShadowBiasLimit;
+  uniform float uSunShadowRadius;
+  float sunPCFWeight(float index,float phase) {
+    return max(1.0-abs(index-phase+uSunShadowRadius),0.0)
+      +max(1.0-abs(index-phase),0.0)+max(1.0-abs(index-phase-uSunShadowRadius),0.0);
+  }
+  float sunShadowVisibility(vec3 position,vec3 normal,vec3 toSun) {
+    vec4 clip=uSunShadowMatrix*vec4(position,1.0);
+    vec3 coord=clip.xyz/clip.w*0.5+0.5;
+    // 미분은 분기 전에 계산합니다. shading normal(물결/normal map)은 실제 깊이 평면이 아닙니다.
+    #ifdef SUN_SHADOW_DERIVATIVES
+    vec3 a=dFdx(coord),b=dFdy(coord);
+    #else
+    // 확장 미지원 환경: 그림자 투영 행렬에 평면의 두 접선을 투영합니다.
+    vec3 normalUnit=normalize(normal);
+    vec3 tangent=normalize(cross(normalUnit,abs(normalUnit.y)<0.99?vec3(0,1,0):vec3(1,0,0)));
+    vec3 bitangent=cross(normalUnit,tangent);
+    vec3 a=(uSunShadowMatrix*vec4(tangent,0.0)).xyz;
+    vec3 b=(uSunShadowMatrix*vec4(bitangent,0.0)).xyz;
+    #endif
+    if(!uSunShadowEnabled) return 1.0;
+    if(coord.x<0.0||coord.x>1.0||coord.y<0.0||coord.y>1.0||coord.z<0.0||coord.z>1.0) return 1.0;
+    float nDotL=max(dot(normalize(normal),normalize(toSun)),0.0);
+    float bias=uSunShadowBias.x+uSunShadowBias.y*(1.0-nDotL);
+    // 필터 전체를 큰 bias로 밀지 않고 각 texel의 수신 평면 깊이를 계산합니다.
+    bias=min(bias,uSunShadowBiasLimit/max(nDotL,0.1));
+    float determinant=a.x*b.y-a.y*b.x;
+    vec2 depthGradient=vec2(0.0);
+    if(abs(determinant)>0.000000000001)
+      depthGradient=clamp(vec2(a.z*b.y-a.y*b.z,a.x*b.z-a.z*b.x)/determinant,vec2(-8.0),vec2(8.0));
+    // 깊이를 먼저 보간하면 가짜 차폐가 생기므로 비교 결과(0/1)를 보간합니다.
+    // 9개 bilinear PCF tap(36회 조회)은 4×4 texel의 가중합과 같습니다.
+    vec2 grid=coord.xy/uSunShadowTexel-0.5;
+    vec2 fraction=fract(grid);
+    vec2 base=(floor(grid)-1.0+0.5)*uSunShadowTexel;
+    float sum=0.0;
+    for(int y=0;y<4;y++)for(int x=0;x<4;x++) {
+      float wx=sunPCFWeight(float(x)-1.0,fraction.x);
+      float wy=sunPCFWeight(float(y)-1.0,fraction.y);
+      vec2 uv=base+vec2(float(x),float(y))*uSunShadowTexel;
+      float lit=1.0;
+      if(uv.x>=0.0&&uv.x<=1.0&&uv.y>=0.0&&uv.y<=1.0)
+        lit=step(coord.z+dot(depthGradient,uv-coord.xy)-bias,texture2D(uSunShadowMap,uv).r);
+      sum+=lit*wx*wy;
+    }
+    return mix(1.0,sum/9.0,uSunShadowStrength);
+  }
+`;
+
 // ---- 깊이 전용 셰이더 (C) --------------------------------------------------------
 // 탐조등 Shadow Map 과 카메라 Scene Depth 를 만들 때 renderer.renderDepth 가 씁니다. 색은 쓰지 않습니다.
 const DEPTH_VERTEX_SHADER = `
@@ -86,7 +150,12 @@ const PHONG_VERTEX_SHADER = `
 `;
 
 const PHONG_FRAGMENT_SHADER = `
+  #ifdef GL_FRAGMENT_PRECISION_HIGH
+  precision highp float;
+  #else
   precision mediump float;
+  #endif
+  ${SUN_SHADOW_GLSL}
 
   // ---- 카메라 / 태양광 (directional light) ----
   uniform vec3 uCameraPosition;
@@ -278,6 +347,10 @@ const PHONG_FRAGMENT_SHADER = `
     if (dot(N, L) > 0.0) {
       specular = uSpecularStrength * uMatSpecular * pow(max(dot(R, V), 0.0), uShininess);
     }
+
+    float sunVisibility=sunShadowVisibility(vWorldPosition,N,L);
+    diffuse*=sunVisibility;
+    specular*=sunVisibility;
 
     // 반구 Ambient: 법선이 위(N.y=1)를 향할수록 하늘색, 아래(N.y=-1)를 향할수록 땅 반사색.
     //   t = N.y × 0.5 + 0.5   (-1~1 → 0~1)

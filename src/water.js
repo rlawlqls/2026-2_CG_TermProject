@@ -165,6 +165,7 @@ const WATER_FRAGMENT_SHADER = `
   #else
   precision mediump float;
   #endif
+  ${SUN_SHADOW_GLSL}
   uniform sampler2D uRipple;
   uniform sampler2D uNormalMap;
   uniform samplerCube uEnvironment;
@@ -296,9 +297,10 @@ const WATER_FRAGMENT_SHADER = `
     float deepness=smoothstep(uDepthOpacityRange.x,uDepthOpacityRange.y,vDepth);
     vec3 albedo=linear(uWaterColor);
     vec3 L=normalize(uLightDirection);
+    float sunVisibility=sunShadowVisibility(vPosition,N,L);
     vec3 color=albedo*uAmbient;
     float nl=max(dot(N,L),0.0);
-    color+=linear(uLightColor)*albedo*nl*uDiffuse*0.85;
+    color+=linear(uLightColor)*albedo*nl*uDiffuse*0.85*sunVisibility;
     // Fresnel: 위에서 보면 바닥, 비스듬히 보면 밝은 하늘 반사를 더 많이 봅니다.
     float fresnel=0.02+0.98*pow(1.0-clamp(dot(N,V),0.0,1.0),5.0);
     vec3 R=reflect(-V,N);
@@ -333,7 +335,7 @@ const WATER_FRAGMENT_SHADER = `
     environment=mix(uBridgeUnderside,environment,skyVisible);
     color=mix(color,environment,uReflection*(0.12+0.88*fresnel)*mix(0.45,1.0,depth));
     // 햇빛·달빛 반사: 색·세기·날카로움은 drawWater()가 시각에 맞춰 넘깁니다. (다리에 가리면 안 보임)
-    color+=linear(uKeyColor)*glint(L,N,V,uKeyShininess)*uKeySpecular*skyVisible;
+    color+=linear(uKeyColor)*glint(L,N,V,uKeyShininess)*uKeySpecular*skyVisible*sunVisibility;
     // 물에 비친 등갓·가로등: Fresnel 에 따라 위에서 내려다보면 약하고(물은 수직으로 약 2% 반사) 스치듯 보면 강함
     color+=(linear(uBridgeLightColor)*bridgeSeen*uBridgeLightSpecular+linear(uLampColor)*streetSeen*uLampSpecular)
       *lampVisible*mix(0.2,1.0,fresnel);
@@ -466,6 +468,9 @@ function initWater(renderer,lakeData,surfaceData=null) {
     'uEye','uLightDirection','uLightColor','uAmbient','uDiffuse',
     'uSpotEnabled','uSpotPosition','uSpotDirection','uSpotColor','uSpotRange','uSpotAngles',
     'uSpotShadowEnabled','uSpotShadowMatrix','uSpotShadowMap','uSpotShadowNearFar','uSpotShadowTexel',
+    'uSunShadowEnabled','uSunShadowMap','uSunShadowMatrix','uSunShadowTexel','uSunShadowStrength','uSunShadowBias',
+    'uSunShadowBiasLimit',
+    'uSunShadowRadius',
     'uRipple','uNormalMap','uEnvironment',
     'uLightReflect','uStreetEnabled','uStreetLampMap','uStreetMapRect','uStreetLamp',
     'uBridgeEnabled','uBridgeLampMap','uBridgeDeckMask','uBridgeMapRect','uBridgeDeck','uBridgeLamp',
@@ -555,6 +560,7 @@ function drawWater(renderer,map,camera,lighting,spotlight,time,cameraMode='overv
     const spotShadow=spotlight.enabled?spotlight.shadow:null;
     gl.uniform1i(u.uSpotShadowEnabled,spotShadow?1:0);
     if(spotShadow) renderer.bindSpotShadow(u,spotShadow);
+    renderer.bindSunShadow(u,lighting.sunShadow);
     if(spotlight.enabled) {
       gl.uniform3fv(u.uSpotPosition,spotlight.position); gl.uniform3fv(u.uSpotDirection,spotlight.direction);
       gl.uniform3fv(u.uSpotColor,spotlight.color); gl.uniform1f(u.uSpotRange,spotlight.range);

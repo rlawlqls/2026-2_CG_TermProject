@@ -243,3 +243,71 @@ draw call 3회로 그립니다. 실제 호수에서 약 1,200개(약 2.4만 삼�
 함수를 씁니다. 경사면은 불투명 지형으로 깊이를 기록하고, 흙 띠·수면은 Depth Test를 유지한 채
 Depth Write를 끕니다. draw 이후 program·깊이·블렌딩 상태를 복원합니다.
 설정 변경 후 페이지를 새로고침하세요.
+
+## 태양광 그림자
+
+`src/sunShadow.js`는 기존 시간대별 `sky.sunDirection`, `sunHeight`, `diffuse`를 사용합니다.
+공원 전체와 드론 고도 범위를 Orthographic Projection으로 감싸는 4096×4096 깊이 텍스처를
+생성하며, `renderer.renderDepth()`와 불투명 메시를 탐조등 깊이 패스와 공유합니다.
+태양 Shadow Map은 texture unit 7, 탐조등 Shadow Map은 unit 3으로 독립 관리합니다.
+정적 조명 반사 지도는 unit 4~6을 사용합니다.
+카메라가 바뀌어도 같은 범위·같은 메시로 그리므로 화면/거리별 빛 판 LOD가 그림자에 영향을 주지 않습니다.
+1인칭에서도 드론은 태양 그림자를 만듭니다.
+
+지면·건물·수면·호숫가의 태양광 Diffuse/Specular만 그림자 가시성을 곱합니다.
+Ambient, Emissive, 달빛, 탐조등, 가로등 및 하늘/환경 반사는 그대로 계산합니다.
+태양이 낮아지면 고도와 Diffuse에 비례해 대비가 줄며, 해가 지면 태양 Shadow Pass는 생략합니다.
+
+`SUN_SHADOW_SETTINGS`에서 조절합니다.
+
+| 설정 | 기본값 | 의미 |
+|---|---:|---|
+| `size` | 4096 | 깊이 텍스처 한 변 크기 |
+| `pcfRadius` | 0.5 | 3×3 PCF 샘플의 바깥 오프셋(texel, 0~1) |
+| `bias` | 0.001 | 정규화 깊이 비교 여유 |
+| `slopeBias` | 0.003 | 표면이 빛을 비스듬히 받을 때 추가할 여유 |
+| `contactBiasTexels` | 0.05 | 접지 그림자를 유지하기 위한 texel 기준 Bias 상한 |
+| `fadeHeight` | 0.16 | 그림자 대비가 충분히 강해지는 태양 방향의 Y값 |
+| `minY` / `maxY` | -10 / 82 | 섬 바닥·최대 고도 드론을 포함하는 높이 범위 |
+| `padding` | 1 | XY 투영 범위 여유 |
+| `depthPadding` | 0.5 | Near/Far 깊이 여유 |
+
+PCF는 3×3 필터의 깊이 비교 결과를 bilinear 보간합니다. 중복 조회를 합친 4×4 texel
+가중합(16회 조회)으로 계산하여 texel 경계에서 밝기가 계단처럼 바뀌는 현상을 완화합니다.
+태양 패스는 Polygon Offset `(0,0)`, Face Culling OFF를 명시하고 렌더링 후 이전 상태로 복원합니다.
+카메라와 무관하게 원본 맵 범위와 확장된 섬 외곽을 포함하고, light-space texel 중심을 정렬합니다.
+깊이 텍스처는 NEAREST를 유지하며 깊이값 자체는 보간하지 않습니다.
+직교 투영은 깊이 텍스처의 `[0,1]` 값과 직접 비교하므로
+`bias + slopeBias × (1 − N·L)`도 **정규화 깊이 단위**입니다. 탐조등의 원근 깊이 선형화와
+world unit bias를 재사용하지 않습니다. 큰 공원 범위에서 작은 돌의 접촉 그림자가 사라지지 않도록
+각 PCF tap의 수신 평면 깊이를 실제 투영 좌표의 `dFdx`/`dFdy`로 계산해 비교합니다.
+수면의 normal map·잔물결 법선과 바닥의 보간 법선은 조명에만 사용하며, 실제 삼각형의 깊이 기울기로
+오인하지 않습니다. `OES_standard_derivatives`가 없는 환경에서는 기존 접선 기반 계산으로 대체합니다.
+필터 반경만큼 큰 Bias를 주지 않고 실제 적용값을 `contactBiasTexels × 월드 texel 크기 / 깊이 범위 / 입사각`으로
+제한해 물체와 그림자가 떨어지는 현상을 줄입니다.
+깊이 텍스처 확장이 없는 환경에서는 그림자만 비활성화됩니다.
+
+검증: `python tests/run_sun_shadow.py --hardware` (Windows Edge + 이미 설치된 Python websocket-client 사용).
+`--hardware` 없이 실행하면 SwiftShader 소프트웨어 렌더링입니다. `--probe-only`는 픽셀 검증만 실행합니다.
+Ambient/Emissive 유지, 수면 차광, PCF 경계, 일출/일몰 방향·길이, 야간 pass 생략,
+시점별 동일한 caster 수, 탐조등·눈 동시 실행을 확인합니다.
+성능은 6개 시각 × 3개 시점에서 2프레임 예열 후 native requestAnimationFrame 8프레임을 측정하고
+`gl.finish()`로 GPU 완료를 기다립니다. `fps`는 프레임 스케줄을 포함하고 `renderThroughput`은
+대기 시간을 제외한 렌더 처리량입니다. 헤드리스 브라우저 측정값은 일반 창의 FPS와 다를 수 있습니다.
+결과는 `tests/sun-shadow-hardware-results.json` 또는 `tests/sun-shadow-results.json`에 기록합니다.
+
+수면 빗금 진단은 `python tests/run_sun_shadow.py --hardware --water-diagnosis`로 재현합니다.
+수면을 가리지 않는 바닥만 두고 태양 그림자, 정점 변위, normal map, 세부 잔물결 순으로 각각
+비활성화해 비교합니다. 수면에는 geometry LOD가 없으며 낮에는 다리 빛 판 LOD도 영향을 주지 않습니다.
+실제 호수 바닥만 caster/receiver로 그린 비교도 포함합니다. 결과는 `tests/water-shadow-diagnosis.json`입니다.
+기존 법선 기반 보정은 실제 면과 다른 기울기를 PCF에 적용하여 수면·바닥에 가짜 그림자를 만들었습니다.
+화면 미분 기반 보정은 물결·반사 설정이나 contact Bias를 바꾸지 않고 이 불일치를 제거합니다.
+
+접지 검증: `python tests/run_sun_shadow.py --hardware --contact-diagnosis`.
+2048/4096, PCF OFF, radius 0.5, Polygon Offset `(0,0)`, Back Face Culling, 실제 접촉 높이를 비교합니다.
+결과는 `tests/sun-contact-diagnosis.json`, 변경 전 실제 모델 감사 결과는 `tests/sun-contact-before.json`입니다.
+원래 나무 기둥과 가로등 받침대는 밑면 Y=0, 잔디는 Y=-0.08로 8cm 떨어져 있었습니다.
+`src/map.js`는 기둥/받침대 밑면만 `SHORELINE_SETTINGS.landY`까지 연장하며 상단·수관·광원은 유지합니다.
+일출의 PCF OFF 비교에서도 떠 있는 기둥은 그림자 간격이 남으며, 지면에 맞춘 모델에서는 간격이 0입니다.
+전체 불투명 caster 정점이 일출·오전·정오·오후·일몰의 최적화된 frustum에 포함되는지도 검사합니다.
+수면 검증은 정상적인 굴곡 지형의 자기 차폐와 Acne를 혼동하지 않도록 동일 메시를 평평하게 만든 대조군도 사용합니다.

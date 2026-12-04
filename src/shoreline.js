@@ -294,7 +294,12 @@ const SHORE_VERTEX_SHADER=`
   void main(){vPosition=aPosition;vNormal=aNormal;vEdge=aTexCoord.y;gl_Position=uVP*vec4(aPosition,1.0);}
 `;
 const SHORE_FRAGMENT_SHADER=`
+  #ifdef GL_FRAGMENT_PRECISION_HIGH
+  precision highp float;
+  #else
   precision mediump float;
+  #endif
+  ${SUN_SHADOW_GLSL}
   uniform vec3 uWetColor;
   uniform vec3 uDryColor;
   uniform vec3 uAmbient;
@@ -308,7 +313,8 @@ const SHORE_FRAGMENT_SHADER=`
   float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*437.585);}
   void main(){
     float gravel=hash(floor(vPosition.xz*13.0));
-    vec3 light=uAmbient+uSunLight*max(dot(normalize(vNormal),normalize(uLightDirection)),0.0);
+    float visibility=sunShadowVisibility(vPosition,vNormal,uLightDirection);
+    vec3 light=uAmbient+uSunLight*max(dot(normalize(vNormal),normalize(uLightDirection)),0.0)*visibility;
     if(vEdge<0.0){
       // 호수 바닥: 수심과 관계없이 한 가지 색
       vec3 color=uBedColor*(0.98+0.04*gravel);
@@ -326,7 +332,8 @@ const SHORE_FRAGMENT_SHADER=`
 function initShoreline(renderer,ring,data,surfaceData,options={}) {
   const result=createShorelineData(ring,data,options.avoidPoints||[]),gl=renderer.gl;
   const program=renderer.createProgram(SHORE_VERTEX_SHADER,SHORE_FRAGMENT_SHADER),u={};
-  ['uVP','uWetColor','uDryColor','uAmbient','uSunLight','uLightDirection','uOpacity','uBedColor']
+  ['uVP','uWetColor','uDryColor','uAmbient','uSunLight','uLightDirection','uOpacity','uBedColor',
+    'uSunShadowEnabled','uSunShadowMap','uSunShadowMatrix','uSunShadowTexel','uSunShadowStrength','uSunShadowBias','uSunShadowBiasLimit','uSunShadowRadius']
     .forEach(n=>u[n]=gl.getUniformLocation(program,n));
   return {mesh:renderer.createMesh(result.mesh),slopeMesh:renderer.createMesh(createShoreSlopeData(surfaceData)),
     rocks:result.rocks,
@@ -392,6 +399,7 @@ function drawShoreline(renderer,map,camera,lighting) {
     gl.uniform3fv(s.u.uAmbient,lighting.skyAmbient.map(v=>Math.pow(v,2.2)*lighting.ambient));
     gl.uniform3fv(s.u.uSunLight,lighting.color.map(v=>Math.pow(v,2.2)*lighting.diffuse));
     gl.uniform3fv(s.u.uLightDirection,lighting.direction);
+    renderer.bindSunShadow(s.u,lighting.sunShadow);
     // 실제 경사면은 불투명 지형으로 깊이를 기록합니다. 시설물은 이미 기록된 깊이로 가려집니다.
     gl.disable(gl.BLEND);gl.depthMask(true);bind(s.slopeMesh);
     gl.drawElements(gl.TRIANGLES,s.slopeMesh.indexCount,gl.UNSIGNED_SHORT,0);

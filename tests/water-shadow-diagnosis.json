@@ -1,0 +1,595 @@
+{
+  "scene": "Only flat bed y=-0.5 casts; water stays above it; no opaque receiver draw or water LOD",
+  "rows": [
+    {
+      "legacy": true,
+      "hour": 6.5,
+      "flags": {},
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 6.5,
+      "flags": {
+        "shadowOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 6.5,
+      "flags": {
+        "displacementOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 6.5,
+      "flags": {
+        "normalOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 6.5,
+      "flags": {
+        "detailOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 6.5,
+      "flags": {
+        "lodOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 6.5,
+      "flags": {
+        "normalOff": true,
+        "detailOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 9,
+      "flags": {},
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 9,
+      "flags": {
+        "shadowOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 9,
+      "flags": {
+        "displacementOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 9,
+      "flags": {
+        "normalOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 9,
+      "flags": {
+        "detailOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 9,
+      "flags": {
+        "lodOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 9,
+      "flags": {
+        "normalOff": true,
+        "detailOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 12,
+      "flags": {},
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 12,
+      "flags": {
+        "shadowOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 12,
+      "flags": {
+        "displacementOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 12,
+      "flags": {
+        "normalOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 12,
+      "flags": {
+        "detailOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 12,
+      "flags": {
+        "lodOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 12,
+      "flags": {
+        "normalOff": true,
+        "detailOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 17.5,
+      "flags": {},
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 17.5,
+      "flags": {
+        "shadowOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 17.5,
+      "flags": {
+        "displacementOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 17.5,
+      "flags": {
+        "normalOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 17.5,
+      "flags": {
+        "detailOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 17.5,
+      "flags": {
+        "lodOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": true,
+      "hour": 17.5,
+      "flags": {
+        "normalOff": true,
+        "detailOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 6.5,
+      "flags": {},
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 6.5,
+      "flags": {
+        "shadowOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 6.5,
+      "flags": {
+        "displacementOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 6.5,
+      "flags": {
+        "normalOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 6.5,
+      "flags": {
+        "detailOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 6.5,
+      "flags": {
+        "lodOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 6.5,
+      "flags": {
+        "normalOff": true,
+        "detailOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 9,
+      "flags": {},
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 9,
+      "flags": {
+        "shadowOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 9,
+      "flags": {
+        "displacementOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 9,
+      "flags": {
+        "normalOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 9,
+      "flags": {
+        "detailOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 9,
+      "flags": {
+        "lodOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 9,
+      "flags": {
+        "normalOff": true,
+        "detailOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 12,
+      "flags": {},
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 12,
+      "flags": {
+        "shadowOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 12,
+      "flags": {
+        "displacementOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 12,
+      "flags": {
+        "normalOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 12,
+      "flags": {
+        "detailOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 12,
+      "flags": {
+        "lodOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 12,
+      "flags": {
+        "normalOff": true,
+        "detailOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 17.5,
+      "flags": {},
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 17.5,
+      "flags": {
+        "shadowOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 17.5,
+      "flags": {
+        "displacementOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 17.5,
+      "flags": {
+        "normalOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 17.5,
+      "flags": {
+        "detailOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 17.5,
+      "flags": {
+        "lodOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    },
+    {
+      "legacy": false,
+      "hour": 17.5,
+      "flags": {
+        "normalOff": true,
+        "detailOff": true
+      },
+      "darkPixels": 0,
+      "minVisibility": 255,
+      "meanVisibility": 255
+    }
+  ],
+  "bedRows": [
+    {
+      "flat": false,
+      "legacy": true,
+      "coveredPixels": 25362,
+      "darkPixels": 6728,
+      "blackPixels": 69,
+      "deepPixels": 15505,
+      "deepDark": 1482
+    },
+    {
+      "flat": false,
+      "legacy": false,
+      "coveredPixels": 25362,
+      "darkPixels": 4587,
+      "blackPixels": 66,
+      "deepPixels": 15505,
+      "deepDark": 1444
+    },
+    {
+      "flat": true,
+      "legacy": true,
+      "coveredPixels": 25362,
+      "darkPixels": 2266,
+      "blackPixels": 0,
+      "deepPixels": 15505,
+      "deepDark": 0
+    },
+    {
+      "flat": true,
+      "legacy": false,
+      "coveredPixels": 25362,
+      "darkPixels": 601,
+      "blackPixels": 0,
+      "deepPixels": 15505,
+      "deepDark": 0
+    }
+  ]
+}

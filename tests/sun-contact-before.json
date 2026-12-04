@@ -1,0 +1,355 @@
+{
+  "audit": {
+    "groundY": -0.08,
+    "treeCount": 28,
+    "lampCount": 38,
+    "cylinderDraws": 104,
+    "treeBottoms": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "lampBaseBottoms": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "geometryLOD": false,
+    "initialCull": false
+  },
+  "rows": [
+    {
+      "hour": 6.5,
+      "test": "2048 PCF radius 1",
+      "worldTexel": [
+        0.15628141692387726,
+        0.07588262576324496
+      ],
+      "near": 271.45392370903494,
+      "far": 689.5282780427336,
+      "contactVisibility": 165,
+      "gap": 0,
+      "passCull": false
+    },
+    {
+      "hour": 6.5,
+      "test": "4096 PCF radius 1",
+      "worldTexel": [
+        0.07814070846193863,
+        0.03794131288162248
+      ],
+      "near": 271.45392370903494,
+      "far": 689.5282780427336,
+      "contactVisibility": 189,
+      "gap": 0,
+      "passCull": false
+    },
+    {
+      "hour": 6.5,
+      "test": "4096 PCF off",
+      "worldTexel": [
+        0.07814070846193863,
+        0.03794131288162248
+      ],
+      "near": 271.45392370903494,
+      "far": 689.5282780427336,
+      "contactVisibility": 255,
+      "gap": 0.22,
+      "passCull": false
+    },
+    {
+      "hour": 6.5,
+      "test": "4096 PCF radius 0.5",
+      "worldTexel": [
+        0.07814070846193863,
+        0.03794131288162248
+      ],
+      "near": 271.45392370903494,
+      "far": 689.5282780427336,
+      "contactVisibility": 232,
+      "gap": 0.09,
+      "passCull": false
+    },
+    {
+      "hour": 6.5,
+      "test": "4096 radius 0.5 offset(0,0)",
+      "worldTexel": [
+        0.07814070846193863,
+        0.03794131288162248
+      ],
+      "near": 271.45392370903494,
+      "far": 689.5282780427336,
+      "contactVisibility": 232,
+      "gap": 0.09,
+      "passCull": false
+    },
+    {
+      "hour": 6.5,
+      "test": "4096 radius 0.5 back culling",
+      "worldTexel": [
+        0.07814070846193863,
+        0.03794131288162248
+      ],
+      "near": 271.45392370903494,
+      "far": 689.5282780427336,
+      "contactVisibility": 232,
+      "gap": 0.09,
+      "passCull": true
+    },
+    {
+      "hour": 6.5,
+      "test": "4096 radius 0.5 grounded",
+      "worldTexel": [
+        0.07814070846193863,
+        0.03794131288162248
+      ],
+      "near": 271.45392370903494,
+      "far": 689.5282780427336,
+      "contactVisibility": 0,
+      "gap": 0,
+      "passCull": false
+    },
+    {
+      "hour": 9,
+      "test": "2048 PCF radius 1",
+      "worldTexel": [
+        0.21693944418802857,
+        0.17711448525016021
+      ],
+      "near": 253.85677229070666,
+      "far": 707.1254577142596,
+      "contactVisibility": 102,
+      "gap": 0,
+      "passCull": false
+    },
+    {
+      "hour": 9,
+      "test": "4096 PCF radius 1",
+      "worldTexel": [
+        0.10846972209401429,
+        0.08855724262508011
+      ],
+      "near": 253.85677229070666,
+      "far": 707.1254577142596,
+      "contactVisibility": 0,
+      "gap": 0,
+      "passCull": false
+    },
+    {
+      "hour": 9,
+      "test": "4096 PCF off",
+      "worldTexel": [
+        0.10846972209401429,
+        0.08855724262508011
+      ],
+      "near": 253.85677229070666,
+      "far": 707.1254577142596,
+      "contactVisibility": 0,
+      "gap": 0,
+      "passCull": false
+    },
+    {
+      "hour": 9,
+      "test": "4096 PCF radius 0.5",
+      "worldTexel": [
+        0.10846972209401429,
+        0.08855724262508011
+      ],
+      "near": 253.85677229070666,
+      "far": 707.1254577142596,
+      "contactVisibility": 0,
+      "gap": 0,
+      "passCull": false
+    },
+    {
+      "hour": 9,
+      "test": "4096 radius 0.5 offset(0,0)",
+      "worldTexel": [
+        0.10846972209401429,
+        0.08855724262508011
+      ],
+      "near": 253.85677229070666,
+      "far": 707.1254577142596,
+      "contactVisibility": 0,
+      "gap": 0,
+      "passCull": false
+    },
+    {
+      "hour": 9,
+      "test": "4096 radius 0.5 back culling",
+      "worldTexel": [
+        0.10846972209401429,
+        0.08855724262508011
+      ],
+      "near": 253.85677229070666,
+      "far": 707.1254577142596,
+      "contactVisibility": 0,
+      "gap": 0,
+      "passCull": true
+    },
+    {
+      "hour": 9,
+      "test": "4096 radius 0.5 grounded",
+      "worldTexel": [
+        0.10846972209401429,
+        0.08855724262508011
+      ],
+      "near": 253.85677229070666,
+      "far": 707.1254577142596,
+      "contactVisibility": 0,
+      "gap": 0,
+      "passCull": false
+    },
+    {
+      "hour": 12,
+      "test": "2048 PCF radius 1",
+      "worldTexel": [
+        0.1899716796875,
+        0.14566538834394305
+      ],
+      "near": 350.99801752567294,
+      "far": 609.9841775536537,
+      "contactVisibility": 18,
+      "gap": 0,
+      "passCull": false
+    },
+    {
+      "hour": 12,
+      "test": "4096 PCF radius 1",
+      "worldTexel": [
+        0.09498583984375,
+        0.07283269417197152
+      ],
+      "near": 350.99801752567294,
+      "far": 609.9841775536537,
+      "contactVisibility": 0,
+      "gap": 0,
+      "passCull": false
+    },
+    {
+      "hour": 12,
+      "test": "4096 PCF off",
+      "worldTexel": [
+        0.09498583984375,
+        0.07283269417197152
+      ],
+      "near": 350.99801752567294,
+      "far": 609.9841775536537,
+      "contactVisibility": 0,
+      "gap": 0,
+      "passCull": false
+    },
+    {
+      "hour": 12,
+      "test": "4096 PCF radius 0.5",
+      "worldTexel": [
+        0.09498583984375,
+        0.07283269417197152
+      ],
+      "near": 350.99801752567294,
+      "far": 609.9841775536537,
+      "contactVisibility": 0,
+      "gap": 0,
+      "passCull": false
+    },
+    {
+      "hour": 12,
+      "test": "4096 radius 0.5 offset(0,0)",
+      "worldTexel": [
+        0.09498583984375,
+        0.07283269417197152
+      ],
+      "near": 350.99801752567294,
+      "far": 609.9841775536537,
+      "contactVisibility": 0,
+      "gap": 0,
+      "passCull": false
+    },
+    {
+      "hour": 12,
+      "test": "4096 radius 0.5 back culling",
+      "worldTexel": [
+        0.09498583984375,
+        0.07283269417197152
+      ],
+      "near": 350.99801752567294,
+      "far": 609.9841775536537,
+      "contactVisibility": 0,
+      "gap": 0,
+      "passCull": true
+    },
+    {
+      "hour": 12,
+      "test": "4096 radius 0.5 grounded",
+      "worldTexel": [
+        0.09498583984375,
+        0.07283269417197152
+      ],
+      "near": 350.99801752567294,
+      "far": 609.9841775536537,
+      "contactVisibility": 0,
+      "gap": 0,
+      "passCull": false
+    }
+  ]
+}

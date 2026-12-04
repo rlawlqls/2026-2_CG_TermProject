@@ -75,6 +75,7 @@
     const renderer = createRenderer(gl);
     const map = initMap(renderer);
     const island = initIsland(renderer);   // 맵 아래 두께 (C)
+    const sunShadow = initSunShadow();
     const drone = initDrone(renderer);
     const snow = initSnow(renderer, map.bounds);
     const input = createInput(state, {
@@ -142,6 +143,16 @@
         requestAnimationFrame(frame);
         return;
       }
+
+      // 전체 공원/같은 불투명 메시로 태양 그림자를 그림: 시점·빛 판 LOD와 무관합니다.
+      // 1인칭에서 몸체가 화면에 안 보여도 실제 드론은 태양광을 가립니다.
+      sunShadow.sceneBounds ||= getSunShadowSceneBounds(map);
+      renderSunShadow(renderer,sunShadow,lighting,sunShadow.sceneBounds,()=>{
+        drawMap(renderer,map);
+        drawIsland(renderer,island,map);
+        if(map.shoreline)renderer.drawMesh(map.shoreline.slopeMesh,identity());
+        drawDrone(renderer,drone);
+      });
 
       // 탐조등이 켜져 있으면 먼저 깊이 패스 두 개를 그립니다 (B·C, src/spotlight.js)
       //   Shadow Map : 탐조등 시점의 불투명 물체 (드론 자신은 제외)

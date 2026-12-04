@@ -884,7 +884,9 @@ function drawMap(renderer, map) {
     const crownRadius = 1.55 + (index % 4) * 0.1;
     renderer.drawMesh(
       map.meshes.treeTrunk,
-      multiply(translation(x, trunkHeight * 0.5, z), scaling(0.25, trunkHeight * 0.5, 0.25)),
+      // 기둥 상단/수관은 유지하고 밑면만 실제 잔디 높이까지 내립니다.
+      multiply(translation(x, (trunkHeight+SHORELINE_SETTINGS.landY)*0.5, z),
+        scaling(0.25, (trunkHeight-SHORELINE_SETTINGS.landY)*0.5, 0.25)),
       { baseColor: [0.36, 0.22, 0.12], specular: 0.04 }
     );
     renderer.drawMesh(
@@ -906,7 +908,8 @@ function drawMap(renderer, map) {
     // 넓은 받침대와 굵은 기둥으로 멀리서도 가로등 실루엣이 보이게 한다.
     renderer.drawMesh(
       map.meshes.treeTrunk,
-      multiply(translation(x, 0.18, z), scaling(0.28, 0.18, 0.28)),
+      multiply(translation(x, (0.36+SHORELINE_SETTINGS.landY)*0.5, z),
+        scaling(0.28, (0.36-SHORELINE_SETTINGS.landY)*0.5, 0.28)),
       { baseColor: [0.12, 0.14, 0.14], specular: 0.45, shininess: 32 }
     );
     renderer.drawMesh(
