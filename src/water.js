@@ -185,10 +185,15 @@ const WATER_FRAGMENT_SHADER = `
   uniform float uLampSpecular;
   uniform float uLampShininess;
   uniform vec3 uLampColor;
-  // 다리 등갓·발밑 조명 (bridge.js getBridgeLights 가 카메라에서 가까운 것을 골라 줌). w = 세기 배율
+  // 다리 등갓 반사용 (bridge.js getBridgeLights 가 카메라에서 가까운 등갓을 골라 줌). w = 세기 (목록 끝일수록 0 에 가까움)
   uniform vec4 uBridgeLights[40];
-  uniform vec3 uBridgeScatter;     // 산란: x 세기, y 절반 거리, z 끝 거리 (수평 거리 기준)
-  uniform vec2 uBridgeScatterFade; // 카메라 거리 x 까지 100% → y 에서 0 (먼 곳은 bridge.js 빛 판이 대신)
+  // 다리 등갓 라이트맵 (bridge.js createBridgeWaterLightMap): 641개 전부의 직접 조명·산란을 미리 구운 텍스처
+  uniform sampler2D uBridgeLightMap;   // R = √(산란/최대), G = √(직접 조명/최대)
+  uniform sampler2D uBridgeDeckMask;   // 1 = 상판 아래
+  uniform vec4 uBridgeLightMapRect;    // xy: 텍스처가 덮는 최소 x, z / zw: 1/폭, 1/깊이
+  uniform vec2 uBridgeLightMapMax;     // 산란·직접 조명 최대값 (√ 복원 뒤 곱함)
+  uniform float uBridgeScatterStrength;
+  uniform float uBridgeDeckTop;        // 상판 윗면 높이: 반사 가려짐 검사 지점
   uniform int uBridgeLightCount;
   uniform float uBridgeLightStrength;
   uniform float uBridgeLightSpecular;
@@ -304,34 +309,39 @@ const WATER_FRAGMENT_SHADER = `
         color+=linear(uLampColor)*(albedo*lit+vec3(reflection));
       }
     }
-    // 다리 등 (C): 빛이 수면에 닿아 생기는 세 가지
-    //   1) 수면 표면을 직접 밝힘(lit): 가로등과 같은 원리, 작은 등이라 빨리 감쇠
-    //   2) 반사(reflection): 물결 법선으로 계산한 등불 상. Fresnel 에 따라 위에서 내려다보면 약하고(물은 수직으로 약 2% 반사)
-    //      수면을 스치듯 보면 강함 → mix(0.2, 1.0, fresnel)
-    //   3) 산란(scatter): 덕진호처럼 얕고 탁한 물은 물속으로 들어간 빛이 입자·바닥에 흩어져, 등 둘레 수면이
-    //      어느 방향에서 봐도 은은하게 밝아짐. 물속에서 나오는 빛이라 법선과 거의 무관하고, 물색(albedo)에 곱하지 않고
-    //      등 빛 색 그대로 더하며, 수면을 빠져나오는 몫 (1 − fresnel) 만 보입니다. 감쇠는 수평 거리 기준.
-    float scatterSum=0.0;
-    for(int i=0;i<40;i++) {
-      if(i<uBridgeLightCount) {
-        vec4 bl=uBridgeLights[i];
-        vec3 delta=bl.xyz-vPosition;
-        float d=length(delta);
-        vec3 bL=delta/max(d,0.001);
-        float lit=max(dot(N,bL),0.0)*0.65*uBridgeLightStrength*bl.w/(1.0+0.8*d*d);
-        // 작은 등이라 glint() 의 넓은 번짐 항 없이 좁은 반사만: 넓은 번짐 40개가 겹치면 수면이 얼룩덜룩 뿌옇게 됨
-        float rv=max(dot(reflect(-bL,N),V),0.0);
-        float reflection=(dot(N,bL)>0.0 ? pow(rv,uBridgeLightShininess) : 0.0)
-          *uBridgeLightSpecular*bl.w/(1.0+0.02*d*d)*mix(0.2,1.0,fresnel);
-        color+=linear(uBridgeLightColor)*(albedo*lit+vec3(reflection));
-        // 산란은 등갓(w = 1)만: 발밑 조명은 상판 위 안쪽이라 상판에 막혀 물까지 빛이 닿지 않음 (먼 곳 빛 판과도 같게)
-        float h=length(delta.xz)/uBridgeScatter.y;
-        if(bl.w>0.99) scatterSum+=1.0/(1.0+h*h)*(1.0-smoothstep(uBridgeScatter.z*0.35,uBridgeScatter.z,length(delta.xz)));
+    // 다리 등갓 (C): 빛이 수면에 닿아 생기는 세 가지
+    //   1) 수면 표면을 직접 밝힘(lit), 3) 산란(scatter): 보는 방향과 무관 → 라이트맵에서 읽기만 합니다.
+    //      산란은 얕고 탁한 물속에서 흩어져 나오는 빛이라 물색(albedo)에 곱하지 않고, 수면을 빠져나오는 몫 (1 − fresnel) 만 보입니다.
+    //      라이트맵은 mipmap 이 있어서 멀리 있는 수면은 미리 평균 낸 작은 텍스처를 읽음 → 무늬는 흐려지고 밝기는 같음.
+    //   2) 반사(reflection): 물결 법선과 보는 방향으로 정해지므로 가까운 등갓만 매 프레임 계산합니다.
+    //      Fresnel 에 따라 위에서 내려다보면 약하고(물은 수직으로 약 2% 반사) 스치듯 보면 강함 → mix(0.2, 1.0, fresnel)
+    //      가려짐: 수면 점 P 에서 등 L 을 보는 선이 상판 윗면 높이에 닿는 곳 Q 가 상판 위라면, 그 아래를 지나온 것이므로
+    //      상판에 막힘 → 반사를 지웁니다. P 자체가 상판 아래면 모든 등이 가려집니다.
+    vec2 bridgeUV=(vPosition.xz-uBridgeLightMapRect.xy)*uBridgeLightMapRect.zw;
+    if(uBridgeScatterStrength>0.0) {
+      vec2 baked=texture2D(uBridgeLightMap,bridgeUV).rg;
+      baked=baked*baked*uBridgeLightMapMax;
+      color+=linear(uBridgeLightColor)*(albedo*baked.y*uBridgeLightStrength+vec3(baked.x*uBridgeScatterStrength*(1.0-fresnel)));
+    }
+    if(uBridgeLightCount>0 && texture2D(uBridgeDeckMask,bridgeUV).r<0.5) {
+      for(int i=0;i<40;i++) {
+        if(i<uBridgeLightCount) {
+          vec4 bl=uBridgeLights[i];
+          vec3 delta=bl.xyz-vPosition;
+          float d=length(delta);
+          vec3 bL=delta/max(d,0.001);
+          // 작은 등이라 glint() 의 넓은 번짐 항 없이 좁은 반사만: 넓은 번짐 40개가 겹치면 수면이 얼룩덜룩 뿌옇게 됨
+          float rv=max(dot(reflect(-bL,N),V),0.0);
+          float reflection=(dot(N,bL)>0.0 ? pow(rv,uBridgeLightShininess) : 0.0)
+            *uBridgeLightSpecular*bl.w/(1.0+0.02*d*d)*mix(0.2,1.0,fresnel);
+          if(reflection>0.0005) {
+            vec2 q=mix(vPosition.xz,bl.xz,clamp((uBridgeDeckTop-vPosition.y)/max(delta.y,0.01),0.0,1.0));
+            reflection*=step(texture2D(uBridgeDeckMask,(q-uBridgeLightMapRect.xy)*uBridgeLightMapRect.zw).r,0.5);
+          }
+          color+=linear(uBridgeLightColor)*reflection;
+        }
       }
     }
-    // 계산하는 등이 가까운 40개뿐이라, 먼 곳은 빛이 끊기지 않게 줄이고 bridge.js 의 빛 판이 이어받습니다.
-    float scatterFade=1.0-smoothstep(uBridgeScatterFade.x,uBridgeScatterFade.y,length(uEye-vPosition));
-    color+=linear(uBridgeLightColor)*uBridgeScatter.x*scatterSum*(1.0-fresnel)*scatterFade;
     gl_FragColor=vec4(pow(max(color,vec3(0.0)),vec3(1.0/2.2)),
       clamp(mix(mix(uShoreOpacity,mix(uOpacity,uDeepOpacity,deepness),depth),0.94,
         fresnel*mix(0.25,1.0,depth)),0.0,1.0));
@@ -448,7 +458,8 @@ function initWater(renderer,lakeData,surfaceData=null) {
     'uSpotShadowEnabled','uSpotShadowMatrix','uSpotShadowMap','uSpotShadowNearFar','uSpotShadowTexel',
     'uRipple','uNormalMap','uEnvironment',
     'uBridgeLights[0]','uBridgeLightCount','uBridgeLightStrength','uBridgeLightSpecular','uBridgeLightShininess',
-    'uBridgeLightColor','uBridgeScatter','uBridgeScatterFade'].forEach(name=>uniforms[name]=gl.getUniformLocation(program,name));
+    'uBridgeLightColor','uBridgeLightMap','uBridgeDeckMask','uBridgeLightMapRect','uBridgeLightMapMax',
+    'uBridgeScatterStrength','uBridgeDeckTop'].forEach(name=>uniforms[name]=gl.getUniformLocation(program,name));
   return {program,attributes,uniforms,mesh:renderer.createMesh(surfaceData||createWaterMeshData(lakeData)),
     textures:createWaterTextures(gl),environment:gl.createTexture(),environmentKey:null};
 }
@@ -461,9 +472,10 @@ function drawWater(renderer,map,camera,lighting,spotlight,time,cameraMode='overv
     src:gl.getParameter(gl.BLEND_SRC_RGB),dst:gl.getParameter(gl.BLEND_DST_RGB),
     srcA:gl.getParameter(gl.BLEND_SRC_ALPHA),dstA:gl.getParameter(gl.BLEND_DST_ALPHA)};
   // 텍스처 unit과 program을 복원해 뒤에 그리는 탐조등/눈에 영향을 주지 않습니다.
+  // unit 0~2: 수면 텍스처, 3: 탐조등 Shadow Map(renderer), 4~5: 다리 등갓 라이트맵·상판 마스크
   const saved=[];
   try {
-    for(let i=0;i<3;i++) {
+    for(let i=0;i<6;i++) {
       gl.activeTexture(gl.TEXTURE0+i);
       saved.push([gl.getParameter(gl.TEXTURE_BINDING_2D),gl.getParameter(gl.TEXTURE_BINDING_CUBE_MAP)]);
     }
@@ -501,20 +513,31 @@ function drawWater(renderer,map,camera,lighting,spotlight,time,cameraMode='overv
     gl.uniform1i(u.uLampCount,lamps.length);
     gl.uniform1f(u.uLampStrength,WATER_SETTINGS.lampStrength*lighting.lampEmissive);
     if(lamps.length) gl.uniform3fv(u['uLampPositions[0]'],new Float32Array(lamps.flatMap(([x,z])=>[x,WATER_SETTINGS.lampHeight,z])));
-    // 다리 등 반사·산란 (C, bridge.js): 카메라에서 가까운 등 waterLights 개
-    const bridgeLights=typeof getBridgeLights==='function'
-      ? getBridgeLights(getBridgeLightGroups(map),lighting,camera,BRIDGE_SETTINGS.waterLights) : {count:0};
+    // 다리 등갓 (C, bridge.js)
+    //   직접 조명·산란: 지도 로딩 뒤 처음 그릴 때 라이트맵을 한 번 굽고(등갓 641개 전부, 상판 가려짐 포함) 계속 씀
+    //   반사: 카메라에서 가까운 등갓 waterLights 개
+    const bridgeGroups=typeof getBridgeLightGroups==='function' ? getBridgeLightGroups(map) : [];
+    if(water.bridgeLightMap===undefined && map.bridge)
+      water.bridgeLightMap=createBridgeWaterLightMap(gl,bridgeGroups,WATER_SETTINGS.surfaceY);
+    const bridgeMap=water.bridgeLightMap || null;
+    const bridgeLights=bridgeMap
+      ? getBridgeLights(bridgeGroups,lighting,camera,BRIDGE_SETTINGS.waterLights,true) : {count:0};
+    const bridgeOn=bridgeMap ? lighting.lampEmissive : 0;
     gl.uniform1i(u.uBridgeLightCount,bridgeLights.count);
-    if(bridgeLights.count) {
-      gl.uniform4fv(u['uBridgeLights[0]'],bridgeLights.positions);
+    if(bridgeLights.count) gl.uniform4fv(u['uBridgeLights[0]'],bridgeLights.positions);
+    gl.uniform1f(u.uBridgeScatterStrength,BRIDGE_SETTINGS.waterScatterStrength*bridgeOn);
+    gl.uniform1f(u.uBridgeLightStrength,BRIDGE_SETTINGS.waterLightStrength*bridgeOn);
+    if(bridgeMap) {
       gl.uniform3fv(u.uBridgeLightColor,BRIDGE_SETTINGS.lightColor);
-      gl.uniform1f(u.uBridgeLightStrength,BRIDGE_SETTINGS.waterLightStrength*lighting.lampEmissive);
       gl.uniform1f(u.uBridgeLightSpecular,BRIDGE_SETTINGS.waterLightSpecular*lighting.lampEmissive);
       gl.uniform1f(u.uBridgeLightShininess,BRIDGE_SETTINGS.waterLightShininess);
-      gl.uniform2f(u.uBridgeScatterFade,BRIDGE_SETTINGS.waterFadeNear,BRIDGE_SETTINGS.waterFadeFar);
-      gl.uniform3f(u.uBridgeScatter,BRIDGE_SETTINGS.waterScatterStrength*lighting.lampEmissive,
-        BRIDGE_SETTINGS.waterScatterRadius,BRIDGE_SETTINGS.waterScatterRange);
+      gl.uniform4fv(u.uBridgeLightMapRect,bridgeMap.rect);
+      gl.uniform2fv(u.uBridgeLightMapMax,bridgeMap.max);
+      gl.uniform1f(u.uBridgeDeckTop,BRIDGE_SETTINGS.deckTop);
+      gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,bridgeMap.lightMap);
+      gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,bridgeMap.deckMask);
     }
+    gl.uniform1i(u.uBridgeLightMap,4);gl.uniform1i(u.uBridgeDeckMask,5);
     gl.uniform3fv(u.uEye,camera.eye); gl.uniform3fv(u.uLightDirection,lighting.direction);
     gl.uniform3fv(u.uLightColor,lighting.color);
     gl.uniform3fv(u.uAmbient,lighting.skyAmbient.map(v=>Math.pow(v,2.2)*lighting.ambient));
