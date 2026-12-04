@@ -69,7 +69,8 @@ function createBenchPlacements(data, landPaths, lakeRing, trees, lamps) {
           // 교차 산책로 한가운데 놓이는 후보를 제외한다. 원래 산책로와는 중심에서 3 떨어져 있다.
           if (distanceToPaths(point) < 2.45) return;
           const lake = benchNearestPointOnRing(point, lakeRing);
-          if (lake.distance > 30) return;
+          // 호숫가 자연석 위에 걸치지 않도록 돌 경계보다 육지 쪽 후보만 사용한다.
+          if (lake.distance < 4.5 || lake.distance > 30) return;
           candidates.push({ point, lakePoint: lake.point, lakeDistance: lake.distance });
         });
         nextDistance += spacing;
