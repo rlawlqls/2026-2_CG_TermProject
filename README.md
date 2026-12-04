@@ -102,7 +102,7 @@ HW1(`lib/`)과 HW2(`common/`, `tasks/`, `textures/`) 구조를 따릅니다.
 ```text
 index.html              # 진입점 (HW2 index.html 대응)
 lib/
-  gl-matrix-min.js      # HW1 lib 그대로 (Normal Matrix 계산에 사용)
+  gl-matrix-min.js      # HW1 lib 그대로 (gl-matrix 3.4.3, MIT). Normal Matrix·역행렬·태양 그림자 직교 투영 계산에 사용
 common/                 # 공통 코드 (HW2 common/ 대응) — 수정 시 팀원과 협의
   style.css             # HW2 style.css 기반
   matrix.js             # HW2 matrix.js + rotationX/Z, 비균일 scaling, normalMatrix 등
