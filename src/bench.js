@@ -81,7 +81,7 @@ function createBenchPlacements(data, landPaths, lakeRing, trees, lamps) {
   candidates.sort((a, b) => a.lakeDistance - b.lakeDistance);
   const placements = [];
   candidates.forEach((candidate) => {
-    if (placements.length >= 9) return;
+    if (placements.length >= 13) return;
     if (!placements.every((other) => Math.hypot(
       candidate.point[0] - other.x,
       candidate.point[1] - other.z
