@@ -625,6 +625,7 @@ function initMap(renderer) {
     libraryGates: [],
     pavilions: [],
     library: null,
+    lotus: null,
   };
 
   renderer.loadTexture('assets/textures/grass-lowpoly.png', { repeat: true })
@@ -655,6 +656,7 @@ function initMap(renderer) {
       const lakeData = createLakeMeshData(lake.coordinates[0]);
       const surfaceData = createWaterMeshData(lakeData);
       map.water = initWater(renderer, lakeData, surfaceData);
+      map.lotus = initLotus(renderer, lake.coordinates[0], data);
       // 가로등 위치를 먼저 정해 호숫가 자연석이 가로등 기둥과 겹치지 않게 한다.
       map.trees = createTreePlacements(data, lake.coordinates[0]);
       map.lamps = createLampPlacements(data, lake.coordinates[0], map.trees);

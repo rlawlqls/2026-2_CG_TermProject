@@ -163,6 +163,7 @@
       if (state.cameraMode !== 'firstPerson') drawDrone(renderer, drone);
       drawShoreline(renderer, map, camera, lighting);
       drawWater(renderer, map, camera, lighting, spotlight, waterTime);
+      drawLotus(renderer, map.lotus, waterTime);
       // 다리·정자 섬 난간 등갓의 빛(상판·수면 빛, 빛 번짐). 수면에 가려지지 않게 물 다음에 그림 (C)
       drawBridgeLights(renderer, [map.bridge, ...(map.pavilions || []).map((item) => item.rails)]);
       drawLampBeams(renderer, map.lamps, lighting.lampEmissive, lampLights.color);   // 가로등 빛 기둥 (C)
