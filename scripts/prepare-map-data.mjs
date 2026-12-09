@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 
-// Nominatim result for OSM way/471381476 (덕진공원), with a small margin.
+// 덕진공원(OSM way/471381476)의 Nominatim 검색 결과 좌표, bbox는 여유를 조금 둠
 const center = { lat: 35.8486132, lon: 127.1230441 };
 const bbox = { south: 35.8465, west: 127.1200, north: 35.8506, east: 127.1260 };
 const scale = 0.7;

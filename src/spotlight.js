@@ -1,30 +1,29 @@
 'use strict';
 
 // ============================================================================
-// 드론 탐조등 데이터 (담당: B, shader 연동: C) — 개인 자유 기능 (B)
-// 계약: getSpotlight(drone, enabled) → world position/direction, 각도, 강도
-//       renderSpotlightDepth(renderer, spotlight, camera, drawCasters, drawOccluders)
-//         → 탐조등 Shadow Map · 카메라 Scene Depth 를 그리고 spotlight.shadow 를 채움 (beginFrame 전에 호출)
-//       drawSpotlightBeam(renderer, drone, spotlight, camera) → 빛기둥(Volumetric Lighting)
-// 지면·물체 조명은 common/shaders.js, 수면 조명은 src/water.js 가 같은 spotlight 값과 Shadow Map 을 씁니다.
+// 드론 탐조등 - 개인 자유 기능 (담당: B, shader 연동: C)
+// 주요 함수:
+//   getSpotlight(drone, enabled): 월드 좌표 위치·방향, 원뿔 각도, 범위, 색 반환
+//   renderSpotlightDepth(renderer, spotlight, camera, drawCasters, drawOccluders)
+//     : 탐조등 Shadow Map, 카메라 Scene Depth 를 그려 spotlight.shadow / sceneDepth 에 저장 (beginFrame 전에 호출)
+//   drawSpotlightBeam(renderer, drone, spotlight, camera): 빛기둥(Volumetric Lighting) 그리기
+// 지면·물체 조명은 common/shaders.js, 수면 조명은 src/water.js 가 같은 spotlight 값과 Shadow Map 을 쓴다.
 // ============================================================================
 
 const DRONE_SPOTLIGHT_RANGE = 45;
 
-// 실제 조명이 쓰는 원뿔 각도.
+// 조명 원뿔 각도
 //   outer 30°: 빛이 닿는 범위
-//   inner 8°:  가장 밝은 중심부. 8°~30° 전체에 걸쳐 smoothstep 으로 서서히 어두워져 지면 빛 웅덩이 경계가 부드러움
+//   inner 8°:  가장 밝은 중심부. 8°~30° 사이를 smoothstep 으로 줄여 빛 웅덩이 경계를 부드럽게 함
 const DRONE_SPOT_INNER_DEG = 8;
 const DRONE_SPOT_OUTER_DEG = 30;
 
 // 빛기둥(공기 중 산란광) 설정
-//   최초 Volumetric 구현(산란 세기 0.05, 별도 강도 배율 없음 = 1.0)을 기준으로
-//   밀도 40%, 강도 66% 를 한 번만 적용한 값입니다.
 const SPOTLIGHT_BEAM = Object.freeze({
-  scatteringDensity: 0.05 * 0.4,   // σ: 단위 길이당 산란·소멸 계수 (최초 0.05 의 40%)
-  scatteringStrength: 1.0 * 0.66,  // 산란광 밝기 배율 (기존 0.6 대비 10% 증가)
-  maxContribution: 0.165,          // 가산 혼합 최대 밝기 (기존 0.15 대비 10% 증가)
-  edgeFade: [0.65, 1.0],           // 외곽 감쇠: 1 − smoothstep(0.65, 1.0, 반지름 비율)
+  scatteringDensity: 0.02,         // σ: 단위 길이당 산란·소멸 계수
+  scatteringStrength: 0.66,        // 산란광 밝기 배율
+  maxContribution: 0.165,          // 가산 혼합 최대 밝기
+  edgeFade: [0.65, 1.0],           // 외곽 감쇠: 1 - smoothstep(0.65, 1.0, 반지름 비율)
   distanceExponent: 1.5,           // 거리 감쇠 1 / (1 + 10·(d/range)^1.5)
   endFade: [0.8, 1.0],             // 끝부분 fade-out: 전체 길이의 80~100%
   samples: 20,                     // Ray Marching 샘플 수 (셰이더의 SAMPLES 와 같아야 함)
@@ -36,15 +35,15 @@ const SPOTLIGHT_BEAM = Object.freeze({
   segments: 32,                    // 경계 원뿔 Mesh 둘레 분할 (실제 경계는 셰이더가 수식으로 계산)
   groundY: 0.0,                    // 지면·수면 높이. 수면은 깊이 패스에 없으므로 이 평면에서 빛기둥을 끝냄
   groundSoftness: 0.8,             // 지면 바로 위 이 높이 안에서 산란을 줄여 지면과 닿는 선을 없앰
-  nearFade: [0.3, 2.5],            // 카메라에서 이 거리 사이의 산란을 줄임 (1인칭에서 렌즈 앞이 하얗게 차지 않게)
-  farFade: [80, 300, 0.3],         // 카메라 거리 80→300 사이에서 세기를 100%→30%로 (가로등 빛기둥과 같은 기준)
+  nearFade: [0.3, 2.5],            // 카메라 가까이의 산란을 줄임 (1인칭에서 렌즈 앞이 하얗게 차는 것 방지)
+  farFade: [80, 300, 0.3],         // 카메라 거리 80~300 에서 세기를 100%에서 30%로 줄임 (가로등 빛기둥과 같은 기준)
 });
 
 function getSpotlight(drone, enabled) {
   const lamp = getDroneLampMatrix(drone);
   return {
     enabled: Boolean(enabled),
-    // 렌즈 중심과 광원/빛 기둥의 시작점을 일치시킵니다.
+    // 렌즈 중심을 광원과 빛기둥의 시작점으로 쓴다.
     position: transformPoint(lamp, [0, -0.23, 0]),
     direction: normalize(transformDirection(lamp, [0, -1, 0])),
     innerAngle: DRONE_SPOT_INNER_DEG * Math.PI / 180,
@@ -54,8 +53,8 @@ function getSpotlight(drone, enabled) {
   };
 }
 
-// ---- 깊이 패스: Shadow Map + Scene Depth --------------------------------------
-// 두 깊이 텍스처 모두 renderer.renderDepth(깊이 전용 셰이더 + Framebuffer)로 그립니다.
+// ---- 깊이 패스: Shadow Map + Scene Depth ----
+// 두 깊이 텍스처 모두 renderer.renderDepth(깊이 전용 셰이더 + Framebuffer)로 그린다.
 //   Shadow Map : 탐조등 위치에서 탐조등 방향을 보는 원근 카메라 (1024×1024)
 //                drawCasters 의 불투명 메시가 빛을 가림. 드론 자신은 넣지 않음
 //   Scene Depth: 현재 카메라 시점 (캔버스 × sceneDepthScale)
@@ -69,7 +68,7 @@ function renderSpotlightDepth(renderer, spotlight, camera, drawCasters, drawOccl
   const s = SPOTLIGHT_BEAM;
   const gl = renderer.gl;
 
-  // Shadow Map: eye = 렌즈 중심, 시선 = 탐조등 축. 뷰 공간 z 가 곧 축 방향 거리라 셰이더가 같은 기준으로 비교
+  // Shadow Map: eye = 렌즈 중심, 시선 = 탐조등 축. 뷰 공간 z 가 곧 축 방향 거리라서 셰이더에서 같은 기준으로 비교함
   const size = s.shadowMapSize;
   spotlightDepthState.shadow = renderer.createDepthTarget(size, size, spotlightDepthState.shadow);
   if (spotlightDepthState.shadow) {
@@ -94,11 +93,10 @@ function renderSpotlightDepth(renderer, spotlight, camera, drawCasters, drawOccl
   }
 }
 
-// ---- 빛기둥 경계 Mesh -------------------------------------------------------
-// 꼭짓점 y=0, 밑면 y=-1, 밑면 반지름 1 인 닫힌 원뿔(옆면 + 밑면). 모든 면은 바깥을 향합니다.
-// 다각형 원뿔이 수식 원뿔을 빠짐없이 감싸도록 반지름을 1/cos(π/N) 배로 키웁니다.
-// 이 Mesh 는 화면에서 빛기둥이 차지할 수 있는 픽셀을 고르는 용도일 뿐이고,
-// 실제 모양·밝기는 셰이더가 광선과 원뿔의 교차를 계산해 정합니다.
+// ---- 빛기둥 경계 Mesh ----
+// 꼭짓점 y=0, 밑면 y=-1, 밑면 반지름 1 인 닫힌 원뿔(옆면 + 밑면)이고 모든 면은 바깥을 향한다.
+// N각형 원뿔이 실제 원뿔을 빠짐없이 감싸도록 반지름을 1/cos(π/N) 배로 키운다.
+// 이 Mesh 는 빛기둥이 보일 수 있는 픽셀만 고르는 용도이고, 실제 모양·밝기는 셰이더가 광선-원뿔 교차로 계산한다.
 function createSpotlightVolumeMesh() {
   const n = SPOTLIGHT_BEAM.segments;
   const r = 1 / Math.cos(Math.PI / n);
@@ -123,21 +121,19 @@ function createSpotlightVolumeMesh() {
   };
 }
 
-// ---- Volumetric Lighting 셰이더 ---------------------------------------------
-// 경계 원뿔의 뒷면(back face)만 그립니다. 카메라가 원뿔 밖에 있든 안에 있든 빛기둥이 보이는 모든 픽셀에
-// 뒷면이 정확히 한 겹 있으므로, 픽셀마다 한 번씩 다음을 계산합니다.
-//   1) 카메라 → 픽셀 광선과 원뿔(한쪽 nappe, 축 방향 거리 ≤ range)의 교차 구간 [t_in, t_out] 을 수식으로 구함
-//   2) t_out 을 지면(y = groundY)과 Scene Depth(카메라에서 본 가장 가까운 불투명 물체)에서 자름
-//      → 빛기둥이 땅·건물 속으로 들어가지 않고, 물체 뒤쪽 공기의 빛이 물체 위에 더해지지 않음
-//   3) 구간을 SAMPLES 개로 나눠 광선 진행(ray marching)
-//        각 샘플: Shadow Map 으로 탐조등 빛이 닿는지 확인 (그림자 속 공기는 빛나지 않음)
-//        밀도 프로파일 = 외곽 감쇠 (1 − smoothstep(0.65, 1, 반지름 비율))
-//                      × 거리 감쇠 1/(1 + 10·f^1.5) × 끝부분 fade (1 − smoothstep(0.8, 1, f))   (f = d / range)
-//                      × 지면 근처·카메라 근처 감쇠
-//        산란: L += strength · σ · 프로파일 · T · Δt,   투과율 T *= exp(−σ · 프로파일 · Δt)
-//      픽셀마다 시작 위치를 조금씩 흔들어(dither) 샘플 수가 적어도 줄무늬가 보이지 않게 합니다.
-//   4) 가산 혼합(ONE, ONE). 화면에 더하는 밝기는 maxContribution(0.15) 이하로 제한합니다.
-// Scene Depth 가 없으면(깊이 텍스처 미지원) 대신 시작점 깊이를 EXT_frag_depth 로 써서 앞쪽 물체가 가리게 합니다.
+// ---- Volumetric Lighting 셰이더 ----
+// 경계 원뿔의 뒷면(back face)만 그린다. 카메라가 원뿔 안팎 어디에 있든 빛기둥 픽셀마다 뒷면이 한 겹이므로
+// 픽셀마다 한 번씩 다음을 계산한다.
+//   1) 카메라-픽셀 광선과 원뿔(축 방향 거리 ≤ range)의 교차 구간 [t_in, t_out] 을 수식으로 구함
+//   2) t_out 을 지면(y = groundY)과 Scene Depth 에서 잘라 빛기둥이 땅·건물을 뚫고 보이지 않게 함
+//   3) 구간을 SAMPLES 개로 나눠 Ray Marching
+//        각 샘플: Shadow Map 으로 그림자 속인지 확인 (그림자 속 공기는 빛나지 않음)
+//        프로파일 = (1 - smoothstep(0.65, 1, 반지름 비율)) × 1/(1 + 10·f^1.5) × (1 - smoothstep(0.8, 1, f))
+//                   × 지면·카메라 근처 감쇠   (f = d / range)
+//        L += strength · σ · 프로파일 · T · Δt,   투과율 T *= exp(-σ · 프로파일 · Δt)
+//      픽셀마다 시작 위치를 조금씩 흔들어(dither) 줄무늬를 줄임
+//   4) 가산 혼합(ONE, ONE). 더하는 밝기는 maxContribution 이하로 제한
+// Scene Depth 가 없으면 시작점 깊이를 EXT_frag_depth 로 써서 앞쪽 물체가 가리게 한다.
 const SPOTLIGHT_VOLUME_VERTEX_SHADER = `
   attribute vec3 aPosition;
   uniform mat4 uModel;
@@ -195,7 +191,7 @@ const SPOTLIGHT_VOLUME_FRAGMENT_SHADER = `
     vec3 V = toBack / tBack;
 
     // ---- 1) 광선 ∩ 원뿔 ----
-    // 원뿔 안: dot(P−A, D) ≥ |P−A|·cosα  ⇔  f(t) = (dot(P−A,D))² − cos²α·|P−A|² ≥ 0 이고 dot(P−A,D) ≥ 0
+    // 원뿔 안: dot(P-A, D) ≥ |P-A|·cosα  ⇔  f(t) = (dot(P-A,D))² - cos²α·|P-A|² ≥ 0 이고 dot(P-A,D) ≥ 0
     vec3 co = uEye - uApex;
     float vd = dot(V, uAxis);
     float cd = dot(co, uAxis);
@@ -306,7 +302,7 @@ function initSpotlightVolume(renderer) {
   };
 }
 
-// 불투명 물체·수면을 모두 그린 뒤 호출합니다.
+// 불투명 물체·수면을 모두 그린 뒤 호출한다.
 function drawSpotlightBeam(renderer, drone, spotlight, camera) {
   if (!spotlight.enabled || !camera) return;
   if (!drone.beamVolume) drone.beamVolume = initSpotlightVolume(renderer);
@@ -315,7 +311,7 @@ function drawSpotlightBeam(renderer, drone, spotlight, camera) {
   const u = volume.uniforms;
   const s = SPOTLIGHT_BEAM;
 
-  // local -Y 를 광원 방향에 맞춰 위치·방향·범위·각도를 실제 탐조등과 공유합니다.
+  // 원뿔 Mesh 의 local -Y 를 탐조등 방향에 맞추고, 위치·범위·각도도 실제 탐조등 값을 그대로 쓴다.
   const up = spotlight.direction.map((value) => -value);
   const helper = Math.abs(up[1]) < 0.95 ? [0, 1, 0] : [0, 0, 1];
   const x = normalize(cross(helper, up));
@@ -392,7 +388,7 @@ function drawSpotlightBeam(renderer, drone, spotlight, camera) {
     gl.depthMask(false);
     gl.enable(gl.CULL_FACE);
     if (sceneDepth) {
-      // Scene Depth 로 물체 깊이에서 직접 자르므로 깊이 테스트 없이 뒷면을 그립니다.
+      // Scene Depth 로 물체 깊이에서 직접 자르므로 깊이 테스트 없이 뒷면을 그린다.
       gl.disable(gl.DEPTH_TEST);
       gl.cullFace(gl.FRONT);
     } else {

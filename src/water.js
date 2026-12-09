@@ -1,19 +1,19 @@
 'use strict';
 
-// 수면만의 설정. 높이는 기존 호수 y=0.02를 기준으로 합니다.
+// 수면 설정. 수면 높이는 y = 0.02 이다.
 const WATER_SETTINGS = Object.freeze({
-  // 물결: 정점 변위와 법선은 같은 waterWave()에서 나오며, 세부 잔물결은 fragment shader에서만 더합니다.
+  // 물결: 정점 변위와 법선은 같은 waterWave()로 계산하고, 세부 잔물결은 fragment shader에서만 더한다.
   amplitude: 0.12, speed: 2.5, opacity: 0.44,
   waveFrequency: 2.5,      // waterWave() 공간 주파수 배율 (파장 약 5.6~11.4 unit)
   detailStrength: 0.09,    // fragment 세부 잔물결의 기울기 세기
   detailFadeStart: 25, detailFadeEnd: 140, // 이 거리 사이에서 세부 잔물결을 줄여 먼 곳의 깜빡임 방지
   maxSlope: 0.28,          // 합성 기울기 상한(약 15.6°). 과도한 굴곡 방지
-  // 환경(하늘) 반사: 해 높이에 따라 낮 값 ↔ 밤 값으로 부드럽게 바뀝니다.
+  // 환경(하늘) 반사 세기: 해 높이에 따라 밤 값과 낮 값 사이를 보간한다.
   dayReflection: 0.65, nightReflection: 0.42,
-  // 주광원 Specular. 낮에는 해 원반 색(정오 흰색 → 일출·노을 주황), 밤에는 달빛 색을 씁니다.
+  // 주광원 Specular: 낮에는 해 원반 색(정오 흰색, 일출·노을 주황), 밤에는 달빛 색을 쓴다.
   sunSpecular: 1.8, sunShininess: 110,
   moonSpecular: 0.7, moonShininess: 220, moonColor: [0.78, 0.86, 1.0],
-  // 드론 탐조등 Specular: 전체 시점/기존 호출은 기본값, 추적·1인칭만 강화합니다.
+  // 드론 탐조등 Specular: 전체 시점은 기본값, 추적·1인칭 시점은 더 강하게 한다.
   spotSpecular: 1.6, spotShininess: 110,
   spotProfiles: Object.freeze({
     follow: Object.freeze({ spotSpecular: 3.2, spotShininess: 60 }),
@@ -22,17 +22,17 @@ const WATER_SETTINGS = Object.freeze({
   normalStrength: 0.08, textureScale: 0.09,
   surfaceY: 0.02,
   color: [0.05, 0.25, 0.48], // 호수 전체 수면 색(가장자리·중심부 동일)
-  // 수심 불투명도: 정규화 수심(0=물가, 1=최대 깊이)을 smoothstep(start,end)로 보간합니다.
+  // 수심 불투명도: 정규화 수심(0=물가, 1=최대 깊이)을 smoothstep(start,end)로 보간한다.
   depthOpacityStart: 0.04, depthOpacityEnd: 0.92,
   deepOpacity: 0.62, // 중심부 불투명도. 가장자리는 opacity, 그 사이는 위 구간으로 보간
   shoreOpacity: 0.13,
   shoreRippleStrength: 0.02,
-  // 작은 등(가로등·다리 등갓)의 수면 반사 공통 (C, staticLights.js — 반사 광선이 등 높이에서 닿는 곳을 발광 지도에서 읽음)
-  //   lightReflectWaveScale: 등 반사에 쓰는 물결 법선 기울기 배율 (1 = 물결 그대로 → 작은 등이 고리로 흩어짐, 0 = 거울)
+  // 작은 등(가로등·다리 등갓)의 수면 반사: 반사 광선이 등 높이에서 닿는 곳을 발광 지도에서 읽는다 (staticLights.js).
+  //   lightReflectWaveScale: 등 반사에 쓰는 물결 법선 기울기 배율 (1이면 물결 그대로라 고리로 흩어짐, 0이면 거울)
   //   lightReflectBias: 발광 지도 mipmap 단계 보정. 음수일수록 멀리서도 선명 (0 이면 GPU 기본 선택)
   lightReflectWaveScale: 0.35, lightReflectBias: -1.0,
-  // 가로등 수면 반사: 38개 모두, 카메라 거리와 상관없이 같은 방식 (멀면 mipmap 으로 흐려지기만 함)
-  //   lampSpecular: 지도 값 1 일 때 밝기 × lampEmissive / lampHeight·lampHalfHeight: 유리구 중심 높이·반높이 (map.js 가로등)
+  // 가로등 수면 반사: 카메라 거리와 상관없이 모든 가로등을 같은 방식으로 처리 (먼 곳은 mipmap 으로 흐려짐)
+  //   lampSpecular: 지도 값 1 일 때 밝기 (lampEmissive 를 곱함) / lampHeight·lampHalfHeight: 유리구 중심 높이·반높이 (map.js 가로등)
   //   lampStreak: 빛 기둥 길이 (유리구 아래로 더 읽는 높이) / lampReflect*: 지도에 그리는 빛 점 크기(σ)와 번짐
   lampSpecular: 2.4, lampHeight: 4.22, lampHalfHeight: 0.3, lampStreak: 2.4,
   lampMapSize: 2048, lampReflectCore: 0.3, lampReflectHalo: 1.0, lampReflectHaloStrength: 0.15,
@@ -40,9 +40,9 @@ const WATER_SETTINGS = Object.freeze({
   get shoreWidth() { return SHORELINE_SETTINGS.slopeWidth; },
 });
 
-// 외곽선 거리 → 정규화 수심(0: 물가, 1: 최대 깊이)과 거리 미분.
-// 물가 slopeWidth 안에서 shelfDepthRatio까지 경사면으로 내려간 뒤,
-// deepWidth까지 완만하게 최대 깊이로 이어집니다. 두 구간 모두 smoothstep 곡선입니다.
+// 외곽선까지의 거리 d로 정규화 수심(0: 물가, 1: 최대 깊이)과 그 미분을 구한다.
+//   depth = k·S(d/slopeWidth) + (1-k)·S(d/deepWidth),  S(t) = t²(3-2t) (smoothstep),  k = shelfDepthRatio
+// 물가에서 slopeWidth 안에 급하게 k 만큼 내려가고, deepWidth 까지 완만하게 최대 깊이로 이어진다.
 function lakeDepthProfile(distance) {
   const s=SHORELINE_SETTINGS;
   const smooth=(width)=>{
@@ -53,8 +53,8 @@ function lakeDepthProfile(distance) {
   return [k*slope+(1-k)*deep, k*dSlope+(1-k)*dDeep];
 }
 
-// 동일한 삼각형의 중점을 공유하여 균열 없이 세분화합니다.
-// 외곽의 XZ 좌표는 새로 추정하지 않고 원래 삼각형 내부에서만 보간합니다.
+// 삼각형을 변의 중점으로 4등분하는 과정을 subdivisions 번 반복해 수면을 세분화한다.
+// 이웃 삼각형이 같은 중점을 공유하므로 균열이 없고, 새 정점은 변 위에만 생겨 외곽선 모양은 그대로다.
 function createWaterMeshData(lake) {
   const points = [];
   for (let i = 0; i < lake.positions.length; i += 3) {
@@ -94,16 +94,16 @@ function createWaterMeshData(lake) {
     const t=clampWater(distance/WATER_SETTINGS.shoreWidth);
     const weight=t*t*(3-2*t);
     const derivative=6*t*(1-t)/WATER_SETTINGS.shoreWidth;
-    // aNormal은 물가 감쇠와 그 편미분을 전달합니다. 법선은 vertex shader에서 계산합니다.
+    // aNormal 에는 물가 감쇠값(y)과 그 편미분(x, z)을 넣는다. 실제 법선은 shader에서 계산한다.
     normals.push(derivative*offset[0]/(distance||1), weight,
       derivative*offset[1]/(distance||1));
     positions.push(x,WATER_SETTINGS.surfaceY,z);
-    // aTexCoord.x = 정규화 수심. 텍스처 UV는 vertex shader가 world XZ에서 계산합니다.
+    // aTexCoord = (정규화 수심, 외곽선 거리). 텍스처 UV는 vertex shader가 world XZ로 계산한다.
     const [depth,dDepth]=lakeDepthProfile(distance);
     uvs.push(depth,distance);
     depthGradients.push(dDepth*offset[0]/(distance||1),dDepth*offset[1]/(distance||1));
   });
-  // depthGradients는 GPU로 보내지 않고 호수 바닥 경사면 법선 계산에만 사용합니다.
+  // depthGradients는 GPU로 보내지 않고 호수 바닥 경사면 법선 계산에만 쓴다.
   return { positions:new Float32Array(positions), normals:new Float32Array(normals),
     uvs:new Float32Array(uvs), indices:new Uint16Array(triangles),
     depthGradients:new Float32Array(depthGradients) };
@@ -111,8 +111,8 @@ function createWaterMeshData(lake) {
 
 function clampWater(v) { return Math.max(0,Math.min(1,v)); }
 
-// 두 shader가 같은 방향·주파수·시간과 편미분을 사용합니다. 반환값: 높이, dH/dX, dH/dZ.
-// 파수 벡터 (kx, kz)를 한 곳에서 정의하고 위상과 편미분에 똑같이 써서, 주파수를 바꿔도 법선이 어긋나지 않습니다.
+// vertex·fragment shader가 함께 쓰는 물결 함수. 사인파 4개의 합이고 반환값은 (h, ∂h/∂x, ∂h/∂z)이다.
+// 같은 파수 벡터 (kx, kz)로 높이와 편미분을 함께 계산하므로 법선이 높이와 정확히 맞는다.
 //   h = Σ w·sin(kx·x + kz·z + ω·t + φ),  ∂h/∂x = Σ w·kx·cos(…),  ∂h/∂z = Σ w·kz·cos(…)
 const WATER_WAVE_GLSL = `
   uniform mediump float uWaveFrequency;
@@ -187,7 +187,7 @@ const WATER_FRAGMENT_SHADER = `
   uniform float uShoreOpacity;
   uniform vec2 uDepthOpacityRange;
   uniform float uDeepOpacity;
-  // 움직이지 않는 빛의 수면 반사 (C, staticLights.js): 반사 광선이 등 높이에서 닿는 곳을 발광 지도에서 읽음
+  // 고정된 등의 수면 반사 (staticLights.js): 반사 광선이 등 높이에서 닿는 곳을 발광 지도에서 읽는다.
   //   지도마다 rect: xy = 지도가 덮는 최소 x, z / zw = 1/폭, 1/깊이
   //   lamp: x = 등 중심 높이, y = 등 반높이, z = 빛 기둥 길이 (등 아래로 더 읽는 높이)
   uniform vec2 uLightReflect;          // x: 등 반사에 쓰는 물결 기울기 배율, y: mipmap 단계 보정
@@ -227,11 +227,11 @@ const WATER_FRAGMENT_SHADER = `
   ${WATER_WAVE_GLSL}
   vec3 linear(vec3 c) { return pow(max(c,vec3(0.0)),vec3(2.2)); }
   vec2 bridgeUV(vec2 xz) { return (xz-uBridgeMapRect.xy)*uBridgeMapRect.zw; }
-  // 이 수평 위치가 상판 위인가 (0~1, 테두리는 부드럽게)
+  // 수평 위치 xz 가 다리 상판 위인 정도 (0~1, 테두리는 부드럽게)
   float bridgeDeckAt(vec2 xz) { return smoothstep(0.3,0.7,texture2D(uBridgeDeckMask,bridgeUV(xz)).r); }
-  // 발광 지도 하나에서, 수면 점에서 수평 기울기 run(= R.xz / R.y)으로 올라가는 반사 광선이 등 부근에서 만나는 밝기.
-  //   등 위쪽 끝에서 아래로 (유리 높이 + 빛 기둥 길이) 범위를 5 높이에서 읽어 가장 밝은 값(아래일수록 약하게)을 씀
-  //   → 높이 차이가 화면에선 세로 길이가 되어, 실제 밤 물가처럼 등 아래로 늘어진 빛 기둥이 생김
+  // 수면 점에서 run(= R.xz / R.y) 방향으로 올라가는 반사 광선이 등 높이에서 만나는 밝기를 발광 지도에서 읽는다.
+  //   등 윗끝부터 (유리구 높이 + 빛 기둥 길이)만큼 아래까지 5개 높이에서 읽고 최댓값을 씀 (아래일수록 약하게)
+  //   높이 차이가 화면에서는 세로 길이가 되어 등 아래로 늘어진 빛 기둥처럼 보인다.
   float emitterSeen(sampler2D emitter,vec4 rect,vec3 lamp,vec2 run) {
     float seen=0.0;
     for(int k=0;k<5;k++) {
@@ -242,14 +242,14 @@ const WATER_FRAGMENT_SHADER = `
     }
     return seen;
   }
-  // 세부 잔물결 한 성분의 기울기. 진행 방향 d, 파수 k, 심해파 분산 ω = 0.4·√(g·k)로 짧은 파가 더 빨리 움직입니다.
-  // 기울기 진폭(=높이 진폭×k)을 성분마다 같게 두어 짧은 파가 과하게 튀지 않게 합니다.
+  // 세부 잔물결 한 성분의 기울기. 진행 방향 d, 파수 k, 각진동수 ω = 0.4·√(g·k) (심해파 분산 관계).
+  // 기울기 진폭(= 높이 진폭×k)을 성분마다 같게 두어 짧은 파가 과하게 튀지 않게 한다.
   vec2 rippleSlope(vec2 p,float t,float angle,float k,float offset) {
     vec2 d=vec2(cos(angle),sin(angle));
     return d*cos(k*dot(d,p)-0.4*sqrt(9.8*k)*t+offset);
   }
-  // 바람 방향(약 20°) 주변 ±70°에 흩어진 서로 다른 파장(약 1.1~3.6 unit)의 평면파 7개.
-  // 방향이 반대인 쌍과 같은 중심을 갖는 파를 쓰지 않아 정지파·원형 무늬가 생기지 않습니다.
+  // 바람 방향(약 20°) 주변 ±70°에 흩어진, 파장 약 1.1~3.6 unit 의 평면파 7개를 더한다.
+  // 서로 반대 방향인 파가 없어 정지파 무늬가 생기지 않는다.
   vec2 detailRipple(vec2 p,float t) {
     vec2 s=rippleSlope(p,t,0.35,1.74,0.0);
     s+=rippleSlope(p,t,-0.42,2.31,1.9);
@@ -258,7 +258,7 @@ const WATER_FRAGMENT_SHADER = `
     s+=rippleSlope(p,t,0.71,4.43,5.6);
     s+=rippleSlope(p,t,-0.11,5.18,3.3);
     s+=rippleSlope(p,t,1.48,5.71,0.8);
-    // 느리게 변하는 큰 무늬로 세기를 바꿔 잔물결이 균일하게 반복돼 보이지 않게 합니다.
+    // 느리게 변하는 큰 무늬(gust)로 세기를 바꿔 같은 무늬가 반복돼 보이지 않게 한다.
     float gust=0.55+0.45*sin(dot(p,vec2(0.043,0.067))+t*0.21)*sin(dot(p,vec2(-0.058,0.031))-t*0.17);
     return s*gust/2.6;
   }
@@ -269,16 +269,16 @@ const WATER_FRAGMENT_SHADER = `
     return 0.3*pow(rv,shininess*0.3)+pow(rv,shininess);
   }
   void main() {
-    // UV는 시간에 따라 움직이지 않습니다. 움직임은 공유 파형의 높이·법선에서만 발생합니다.
+    // normal map UV는 고정이고, 시간에 따른 움직임은 waterSurface()의 높이·법선에서만 생긴다.
     vec2 warp=texture2D(uRipple,vUV*0.23).rg-vec2(0.5);
     vec2 uv1=vUV+warp*0.25;
     mat2 rotation=mat2(0.8,0.6,-0.6,0.8);
     vec2 uv2=rotation*vUV*1.73-warp*0.2;
     vec3 detail=texture2D(uNormalMap,uv1).xyz*2.0-1.0;
     vec3 detail2=texture2D(uNormalMap,uv2).xyz*2.0-1.0;
-    // +X tangent, +Z bitangent, +Y surface normal. normal-map blue is up.
-    // 동적 법선 = 정점과 같은 큰 파형·물가 잔물결의 기울기 + fragment 전용 세부 잔물결.
-    // 세부 잔물결은 멀어질수록 줄여 화면 픽셀보다 짧은 파가 깜빡이지 않게 합니다.
+    // 접선 공간: T ≈ +X, B ≈ +Z, N ≈ +Y (normal map 의 파란 채널이 위쪽)
+    // 기울기 = 큰 물결·물가 잔물결(정점과 동일) + 세부 잔물결(fragment 전용), 법선 N = normalize(-sx, 1, -sz)
+    // 세부 잔물결은 멀어질수록 줄여 픽셀보다 짧은 파가 깜빡이지 않게 한다.
     vec3 surface=waterSurface(vPosition.xz,uTime,vShore);
     float viewDistance=length(uEye-vPosition);
     float detailFade=1.0-smoothstep(uDetailFade.x,uDetailFade.y,viewDistance);
@@ -291,8 +291,8 @@ const WATER_FRAGMENT_SHADER = `
     vec2 bump=(detail.xy+mat2(0.8,-0.6,0.6,0.8)*detail2.xy)*0.5*uNormalStrength;
     vec3 N=normalize(waveNormal+T*bump.x+B*bump.y);
     vec3 V=normalize(uEye-vPosition);
-    // depth: 물가 감쇠(수면 파형·반사·불투명도), deepness: 실제 수심에 따른 불투명도 보간.
-    // 수면 색은 수심과 관계없이 하나로 통일합니다.
+    // depth: 물가 감쇠값(물결·반사·불투명도에 사용), deepness: 수심에 따른 불투명도 보간값
+    // 수면 색은 수심과 관계없이 한 가지이다.
     float depth=smoothstep(0.0,1.0,vShore.y);
     float deepness=smoothstep(uDepthOpacityRange.x,uDepthOpacityRange.y,vDepth);
     vec3 albedo=linear(uWaterColor);
@@ -301,16 +301,15 @@ const WATER_FRAGMENT_SHADER = `
     vec3 color=albedo*uAmbient;
     float nl=max(dot(N,L),0.0);
     color+=linear(uLightColor)*albedo*nl*uDiffuse*0.85*sunVisibility;
-    // Fresnel: 위에서 보면 바닥, 비스듬히 보면 밝은 하늘 반사를 더 많이 봅니다.
+    // Fresnel (Schlick 근사): F = F0 + (1-F0)(1-N·V)^5, F0 = 0.02. 비스듬히 볼수록 하늘 반사가 강해진다.
     float fresnel=0.02+0.98*pow(1.0-clamp(dot(N,V),0.0,1.0),5.0);
     vec3 R=reflect(-V,N);
-    // 수면 점 P 에서 반사 방향 R 로 쏜 광선이 무엇에 닿는지 (물에 비치는 것 = 그 광선이 처음 닿는 것) (C)
-    //   광선이 높이 y 에 닿는 수평 위치 = P.xz + (R.xz / R.y)·(y − P.y)
-    //   · P 가 상판 아래이거나, 광선이 상판 높이에서 상판 위를 지나면 → 상판에 막힘: 하늘·달·등 대신 다리 밑면이 비침
-    //   · 상판 높이에선 밖이었는데 난간 높이에선 상판 위 → 난간을 통과: 세로살·가로대가 하늘을 절반쯤 가림
-    //   · 등 높이에서 닿는 곳을 발광 지도에서 읽음 → 그 자리에 등이 있으면 등이 비침
-    //     가로등 38개·등갓 641개 모두, 등을 고르지 않음 (가까운 곳·먼 곳 같은 식, 먼 곳은 mipmap 으로 흐리게만)
-    //   작은 등의 반사는 물결 법선을 덜 기울인 Nl 로: 물결을 그대로 쓰면 반사가 둥근 고리로 흩어짐
+    // 반사 광선 추적: 수면 점 P 에서 반사 방향 R 로 쏜 광선이 처음 닿는 것이 물에 비친다.
+    //   광선이 높이 y 에 닿는 수평 위치 = P.xz + (R.xz / R.y)·(y - P.y)
+    //   - P 가 상판 아래이거나 광선이 상판 높이에서 상판 위를 지나면 상판에 막혀 다리 밑면이 비침
+    //   - 상판 높이에서는 밖이고 난간 높이에서 상판 위면 난간을 지나므로 하늘이 절반쯤 가려짐
+    //   - 등 높이에서 닿는 곳을 발광 지도에서 읽어 그 자리에 등이 있으면 등이 비침
+    //   작은 등의 반사는 물결 기울기를 줄인 법선 Nl 을 씀 (그대로 쓰면 둥근 고리로 흩어짐)
     vec3 Nl=normalize(vec3(N.x*uLightReflect.x,1.0,N.z*uLightReflect.x));
     vec3 Rl=reflect(-V,Nl);
     vec2 run=R.xz/max(R.y,0.02);
@@ -334,9 +333,9 @@ const WATER_FRAGMENT_SHADER = `
     vec3 environment=linear(textureCube(uEnvironment,R).rgb);
     environment=mix(uBridgeUnderside,environment,skyVisible);
     color=mix(color,environment,uReflection*(0.12+0.88*fresnel)*mix(0.45,1.0,depth));
-    // 햇빛·달빛 반사: 색·세기·날카로움은 drawWater()가 시각에 맞춰 넘깁니다. (다리에 가리면 안 보임)
+    // 햇빛·달빛 하이라이트: 색·세기·shininess 는 drawWater()가 시각에 맞춰 넘긴다. 다리에 가려지면 보이지 않는다.
     color+=linear(uKeyColor)*glint(L,N,V,uKeyShininess)*uKeySpecular*skyVisible*sunVisibility;
-    // 물에 비친 등갓·가로등: Fresnel 에 따라 위에서 내려다보면 약하고(물은 수직으로 약 2% 반사) 스치듯 보면 강함
+    // 물에 비친 등갓·가로등: Fresnel 에 따라 위에서 내려다보면 약하고 비스듬히 보면 강해진다.
     color+=(linear(uBridgeLightColor)*bridgeSeen*uBridgeLightSpecular+linear(uLampColor)*streetSeen*uLampSpecular)
       *lampVisible*mix(0.2,1.0,fresnel);
     if(uSpotEnabled) {
@@ -360,8 +359,8 @@ const WATER_FRAGMENT_SHADER = `
   }
 `;
 
-// 고정 UV로 사용하는 약한 미세 굴곡. 여러 방향·주파수의 사인파로 RGB normal map 생성.
-// 이미지/외부 모델 다운로드 없이 WebGL image texturing을 사용합니다.
+// 수면 미세 굴곡용 텍스처 2장(ripple, normal map)을 여러 방향·주파수의 사인파 합으로 직접 만든다.
+// 외부 이미지 없이 픽셀 배열에서 텍스처를 만들고 mipmap 을 생성한다.
 function createWaterTextures(gl) {
   const size=256, ripple=new Uint8Array(size*size*4), normal=new Uint8Array(size*size*4);
   const waves=[[2,3,0.36,0.3],[4,-2,0.32,2.1],[-3,5,0.3,4.3],
@@ -394,8 +393,8 @@ function createWaterTextures(gl) {
   });
 }
 
-// 저해상도 큐브맵: 실제 장면의 하늘 팔레트와 태양/달 방향, 수목 실루엣을 근사합니다.
-// 주변 객체의 실시간 반사는 생략하고 색/방향이 충분히 변했을 때만 갱신합니다.
+// 수면 반사용 저해상도(64px) 큐브맵: 하늘 색, 해·달 방향, 지평선의 나무 실루엣을 근사한다.
+// 하늘 색이나 해 방향이 충분히 바뀌었을 때만 다시 만든다.
 function updateWaterEnvironment(gl,water,lighting) {
   const sky=lighting.sky;
   const key=[...sky.zenith,...sky.horizon,...sky.sunDirection,...sky.glow,sky.starAlpha]
@@ -438,10 +437,9 @@ function waterSmoothstep(edge0,edge1,x) {
   return t*t*(3-2*t);
 }
 
-// 시각에 따른 수면 반사 설정.
-//   주광원: 해가 떠 있으면 해 원반 색(lighting.sky.sunColor), 지면 달빛 색. lighting.direction과 같은 기준으로
-//           바뀌고, 두 세기가 지평선(해 높이 0)에서 함께 0이 되므로 해→달 전환이 튀지 않습니다.
-//   환경 반사: 해 높이 -0.1(어스름)~0.3(오전) 사이에서 밤 값 → 낮 값으로 보간합니다.
+// 시각에 따른 수면 반사 설정을 계산한다.
+//   주광원: 해가 떠 있으면 해 원반 색, 지면 달빛 색. 세기가 지평선(해 높이 0)에서 0이 되어 해와 달이 바뀔 때 튀지 않는다.
+//   환경 반사: 해 높이 -0.1~0.3 사이에서 밤 값과 낮 값을 보간한다.
 function getWaterReflection(lighting) {
   const s=WATER_SETTINGS,h=lighting.sunHeight;
   const sunUp=h>=0,fade=waterSmoothstep(0,0.1,Math.abs(h));
@@ -486,7 +484,7 @@ function drawWater(renderer,map,camera,lighting,spotlight,time,cameraMode='overv
     blend:gl.isEnabled(gl.BLEND),depth:gl.getParameter(gl.DEPTH_WRITEMASK),
     src:gl.getParameter(gl.BLEND_SRC_RGB),dst:gl.getParameter(gl.BLEND_DST_RGB),
     srcA:gl.getParameter(gl.BLEND_SRC_ALPHA),dstA:gl.getParameter(gl.BLEND_DST_ALPHA)};
-  // 텍스처 unit과 program을 복원해 뒤에 그리는 탐조등/눈에 영향을 주지 않습니다.
+  // 끝나면 텍스처 unit과 program을 복원해 뒤에 그리는 물체에 영향을 주지 않게 한다.
   // unit 0~2: 수면 텍스처, 3: 탐조등 Shadow Map(renderer), 4~5: 다리 등갓 지도·상판 마스크, 6: 가로등 지도
   const saved=[];
   try {
@@ -522,9 +520,8 @@ function drawWater(renderer,map,camera,lighting,spotlight,time,cameraMode='overv
       ? getLampLights(map.lamps||[],lighting).color : [1.0,0.76,0.46]);
     gl.uniform2f(u.uDetailFade,WATER_SETTINGS.detailFadeStart,WATER_SETTINGS.detailFadeEnd);
     gl.uniform2f(u.uDepthOpacityRange,WATER_SETTINGS.depthOpacityStart,WATER_SETTINGS.depthOpacityEnd);
-    // 움직이지 않는 빛의 수면 반사 (C, staticLights.js): 지도 로딩이 끝난 뒤 처음 그릴 때 발광 지도를 한 번 만들고 계속 씀.
-    //   셰이더가 수면 픽셀마다 반사 광선을 따라가 지도를 읽으므로 가로등 38개·등갓 641개가
-    //   카메라와 상관없이 늘 모두 비칩니다 (등을 고르지 않음). 밤낮은 lampEmissive 로만 조절.
+    // 고정된 등의 수면 반사 (staticLights.js): 지도 로딩 후 처음 그릴 때 발광 지도를 한 번 만들어 계속 쓴다.
+    // 밤낮 밝기는 lampEmissive 로만 조절한다.
     if(water.lightMaps===undefined && map.dataLoaded && typeof createStaticLightWaterMaps==='function')
       water.lightMaps=createStaticLightWaterMaps(gl,map);
     const lightMaps=water.lightMaps || {};

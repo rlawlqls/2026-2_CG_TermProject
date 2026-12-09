@@ -16,7 +16,7 @@
 //   - Sphere   : 반지름 1
 //   - Cylinder : 반지름 1, y = -1 ~ 1 (높이 2), 축 = Y
 //   - Plane    : XZ 평면, -1 ~ 1, 법선 +Y
-// 크기·위치는 Model Matrix(scaling, translation)로 조절합니다.
+// 크기·위치는 Model Matrix(scaling, translation)로 조절한다.
 // ============================================================================
 
 function toMeshData(positions, normals, uvs, indices) {
@@ -28,7 +28,7 @@ function toMeshData(positions, normals, uvs, indices) {
   };
 }
 
-// HW2 task1_geometry.js createSphere 기반 (texCoords → uvs 로 이름만 통일)
+// HW2 task1_geometry.js createSphere 기반 (texCoords 이름만 uvs 로 통일)
 function createSphere(latitudeBands = 24, longitudeBands = 24) {
   const positions = [];
   const normals = [];
@@ -47,7 +47,7 @@ function createSphere(latitudeBands = 24, longitudeBands = 24) {
       const y = cosTheta;
       const z = sinTheta * Math.sin(phi);
 
-      // 단위 구에서는 정점 위치와 법선 방향이 같습니다.
+      // 단위 구에서는 정점 위치가 곧 법선 방향이다.
       positions.push(x, y, z);
       normals.push(x, y, z);
       uvs.push(longitude / longitudeBands, 1 - latitude / latitudeBands);
@@ -59,7 +59,7 @@ function createSphere(latitudeBands = 24, longitudeBands = 24) {
       const first = latitude * (longitudeBands + 1) + longitude;
       const second = first + longitudeBands + 1;
 
-      // CCW from outside: the old order made the sphere face inward.
+      // 바깥에서 볼 때 CCW가 되는 순서 (앞면이 바깥을 향함)
       indices.push(first, first + 1, second);
       indices.push(second, first + 1, second + 1);
     }
@@ -68,10 +68,10 @@ function createSphere(latitudeBands = 24, longitudeBands = 24) {
   return toMeshData(positions, normals, uvs, indices);
 }
 
-// HW1 정육면체(중심 0, 한 변 2)에 면별 법선과 UV를 추가한 버전.
-// 법선이 면마다 달라야 하므로 꼭짓점을 공유하지 않고 면당 4개(총 24개) 정점을 사용합니다.
+// HW1 정육면체(중심 0, 한 변 2) 기반에 면별 법선과 UV를 추가했다.
+// 법선이 면마다 달라야 하므로 꼭짓점을 공유하지 않고 면당 4개(총 24개) 정점을 쓴다.
 function createCube() {
-  // [법선, u축, v축] — 바깥에서 볼 때 CCW가 되도록 u × v = 법선
+  // [법선, u축, v축]: 바깥에서 볼 때 CCW가 되도록 u × v = 법선
   const faces = [
     [[0, 0, 1], [1, 0, 0], [0, 1, 0]],   // 앞 (+Z)
     [[1, 0, 0], [0, 0, -1], [0, 1, 0]],  // 오른쪽 (+X)
@@ -104,7 +104,7 @@ function createCube() {
   return toMeshData(positions, normals, uvs, indices);
 }
 
-// XZ 평면. uvRepeat > 1 이면 텍스처를 그만큼 반복합니다 (REPEAT wrap 필요).
+// XZ 평면. uvRepeat > 1 이면 텍스처를 그만큼 반복한다 (REPEAT wrap 필요).
 function createPlane(uvRepeat = 1) {
   const positions = [-1, 0, 1, 1, 0, 1, 1, 0, -1, -1, 0, -1];
   const normals = [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0];
@@ -114,7 +114,7 @@ function createPlane(uvRepeat = 1) {
   return toMeshData(positions, normals, uvs, indices);
 }
 
-// 옆면 + 위/아래 뚜껑. 나무 줄기, 가로등 기둥, 드론 지지대 등에 사용합니다.
+// 옆면 + 위/아래 뚜껑. 나무 줄기, 연꽃 줄기, 드론 모터·램프 등에 쓴다.
 function createCylinder(segments = 24) {
   const positions = [];
   const normals = [];

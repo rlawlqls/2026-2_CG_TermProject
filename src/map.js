@@ -1,9 +1,10 @@
 'use strict';
 
 // ============================================================================
-// 덕진공원 지면·호수 (담당: A)
-// - assets/map/deokjin-map-local.json의 bounds와 덕진호수 polygon 사용
-// - 이번 단계에서는 산책로·건물·나무·가로등을 그리지 않음
+// 덕진공원 지도 (담당: A)
+// - assets/map/deokjin-map-local.json(OSM 기반)의 polygon과 bounds를 읽어 공원 장면을 구성한다.
+// - 지면·산책로·건물·한옥 지붕·도서관 출입문·나무·가로등은 이 파일에서 만들고,
+//   호수 물·호숫가·다리·정자·도서관·연꽃·벤치는 각 파일의 함수를 호출해 만든다.
 // ============================================================================
 
 const DEOKJIN_MAP_DATA_URL = 'assets/map/deokjin-map-local.json';
@@ -36,7 +37,7 @@ function pointInTriangle(point, a, b, c) {
   return !(hasNegative && hasPositive);
 }
 
-// Simple polygon ear clipping. Input is [x, z] without a repeated closing point.
+// 단순 polygon ear clipping 삼각분할. 입력은 닫는 점을 반복하지 않은 [x, z] 배열이다.
 function triangulatePolygon(points) {
   const remaining = points.map((_, index) => index);
   if (polygonSignedArea(points) < 0) remaining.reverse();
@@ -109,10 +110,8 @@ function createLakeMeshData(rawRing) {
   };
 }
 
-// 산책로 폭은 모두 같게 한다. (C: 사용자 요청)
-// 예전에는 OSM highway 종류별로 service 4.0 / pedestrian 3.5 / footway 2.4 / path 2.0 이었는데,
-// 공원 안에서는 같은 산책로가 종류만 다르게 태그된 경우가 많아 이어지는 길의 폭이 갑자기 바뀌어 보였다.
-// 전체 길이의 약 90%를 차지하는 footway 폭(2.4)으로 통일한다. (가로등은 중심선에서 1.7 떨어져 길 밖에 섬)
+// 산책로 폭은 OSM highway 종류와 관계없이 footway 폭(2.4)으로 통일한다.
+// 가로등은 중심선에서 1.7 떨어져 있으므로 길 밖에 선다.
 const PATH_WIDTH = 2.4;
 
 function getPathWidth() {
@@ -212,13 +211,8 @@ function createLampPlacements(data, lakeRing, treePlacements) {
 }
 
 // OSM의 중심선 좌표를 좌우로 넓혀 폭이 있는 띠 형태 Mesh로 만든다.
-// 선분마다 사각형을 만들고, 꺾이는 점·다른 길과 만나는 점에는 길 폭과 같은 원판을 깔아 이음매를 메운다.
-//   - 선분 사각형만 쓰면 꺾인 곳 바깥쪽에 쐐기 모양 틈이 생기고, 다른 길에 닿는 끝은 네모나게 잘려
-//     상대 길 폭을 다 덮지 못한다. 원판(반지름 = 길 폭의 절반)은 어느 방향으로 꺾여도 틈을 메운다.
-//   - 텍스처 좌표를 선분 방향 기준이 아니라 world 좌표(x, z)로 주어, 사각형·원판이 겹치는 곳도
-//     같은 위치에 같은 무늬가 나와 이음선이 보이지 않는다.
-//   - 막다른 끝(다른 길과 만나지 않는 끝, 섬 가장자리에서 잘린 끝)에는 원판을 깔지 않는다.
-// (C: 사용자 요청으로 길 이음매 정리)
+// 선분마다 사각형을 만들고, 꺾이는 점·다른 길과 만나는 점에는 원판(반지름 = 길 폭의 절반)을 깔아 틈을 메운다.
+// 텍스처 좌표는 world 좌표(x, z)를 그대로 써서 사각형과 원판이 겹쳐도 무늬가 이어진다. 막다른 끝에는 원판을 깔지 않는다.
 const PATH_TEXTURE_SIZE = 3;   // 텍스처 한 장이 덮는 world 크기
 const PATH_JOINT_SEGMENTS = 12;
 
@@ -233,7 +227,7 @@ function createPathMeshData(pathFeatures) {
     uvs.push(x / PATH_TEXTURE_SIZE, z / PATH_TEXTURE_SIZE);
   };
 
-  // 모든 길의 꼭짓점이 몇 번 쓰였는지 센다. OSM 에서 길끼리 만나는 곳은 같은 좌표(node)를 공유한다.
+  // 각 꼭짓점이 몇 개의 길에서 쓰였는지 센다. OSM에서 길끼리 만나는 곳은 같은 좌표(node)를 공유한다.
   const pointKey = ([x, z]) => `${x.toFixed(2)},${z.toFixed(2)}`;
   const polylinesOf = (feature) => (feature.geometryType === 'Polygon'
     ? feature.coordinates
@@ -270,8 +264,7 @@ function createPathMeshData(pathFeatures) {
     indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
   };
 
-  // 공유 좌표 없이 다른 길 옆에서 끝나는 길(지도 데이터상 살짝 떨어진 T자 교차) 이어 주기용:
-  // 끝점에서 가장 가까운 "다른 길" 위의 점
+  // 끝점에서 가장 가까운 다른 길 위의 점 (좌표를 공유하지 않는 T자 교차를 잇는 용도)
   const allPolylines = pathFeatures.flatMap((feature) =>
     polylinesOf(feature).map((points) => ({ points, halfWidth: getPathWidth(feature) * 0.5 })));
   const nearestOnOtherPaths = (p, own) => {
@@ -302,7 +295,7 @@ function createPathMeshData(pathFeatures) {
         addJoint(p, halfWidth);
         return;
       }
-      // 공유 좌표는 없지만 다른 길 바로 옆(두 길 폭 안)에서 끝나면 짧은 띠로 그 길까지 잇는다
+      // 다른 길 바로 옆(두 길 폭 안)에서 끝나면 짧은 띠로 그 길까지 이음
       const near = nearestOnOtherPaths(p, points);
       if (near && near.distance > 1e-3 && near.distance < halfWidth + near.halfWidth + 0.5) {
         addSegment(p, near.point, halfWidth);
@@ -388,7 +381,6 @@ function createLibraryGatePlacement(feature) {
 }
 
 // OSM 건물 외곽선을 위로 돌출하여 지붕 상판과 외벽을 만든다.
-// 세부 지붕·기둥·창문은 이후 단계에서 대표 건물에만 추가한다.
 function createBuildingMeshData(feature,heightAt=()=>SURFACE_HEIGHTS.grass) {
   if (feature.geometryType !== 'Polygon' || !feature.coordinates[0]) {
     throw new Error(`지원하지 않는 건물 geometry: ${feature.id}`);
@@ -554,8 +546,7 @@ function createHanokRoofMeshData(feature) {
     indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
 
-  // 일반 한옥과 출입문 지붕에도 얇은 처마 두께를 주고 건물 상단과 살짝 겹친다.
-  // 지붕이 단일 면으로 떠 보이거나 아래층과 분리되어 보이는 현상을 막는다.
+  // 처마에 얇은 두께를 주고 건물 상단과 살짝 겹쳐 지붕이 떠 보이지 않게 한다.
   const undersideY = lowerY - 0.12;
   const undersideBase = positions.length / 3;
   lowerRing.forEach(([x, z]) => {
@@ -663,7 +654,7 @@ function initMap(renderer) {
       map.lamps = createLampPlacements(data, lake.coordinates[0], map.trees);
       map.shoreline = initShoreline(renderer, lake.coordinates[0], data, surfaceData,
         { avoidPoints: map.lamps });
-      // 땅 모양 (C, island.js): 공원 경계를 조금 넓혀 둥글린 섬 모양. 잔디도 이 모양으로 자른다.
+      // 땅 모양: 공원 경계를 조금 넓혀 둥글린 섬 모양 (island.js). 잔디도 이 모양으로 자른다.
       map.islandOutline = createIslandOutline(data.parkBoundary[0].coordinates[0]);
       map.meshes.ground = renderer.createMesh(
         createLandMeshData(map.islandOutline, lake.coordinates[0], map.bounds)
@@ -714,7 +705,7 @@ function initMap(renderer) {
         highway: 'footway',
         coordinates,
       }));
-      // 섬 밖 도로로 이어지는 산책로는 섬 가장자리에서 끊는다 (C, island.js)
+      // 섬 밖 도로로 이어지는 산책로는 섬 가장자리에서 끊음
       const pathData=createPathMeshData(clipPathsToOutline(landPaths.concat(bridgeTailPaths),map.islandOutline));
       map.meshes.paths=renderer.createMesh(pathData);
       map.surfaceHeightAt=createSurfaceHeightQuery([pathData,map.library?.surfaceData,
@@ -784,7 +775,7 @@ function drawMap(renderer, map) {
       identity(),
       {
         baseColor: [0.68, 0.60, 0.47],
-        polygonOffset: [-1,-1], // 색상 패스만 적용. Shadow Pass는 실제 면 위치를 그대로 사용합니다.
+        polygonOffset: [-1,-1], // 색상 패스에만 적용 (Shadow Pass는 실제 면 위치 사용)
         texture: map.textures.path,
         ambient: 0.9,
         diffuse: 0.85,
@@ -887,7 +878,7 @@ function drawMap(renderer, map) {
     const crownRadius = 1.55 + (index % 4) * 0.1;
     renderer.drawMesh(
       map.meshes.treeTrunk,
-      // 기둥 상단/수관은 유지하고 밑면만 실제 잔디 높이까지 내립니다.
+      // 기둥 상단은 그대로 두고 밑면만 잔디 높이(landY)까지 내림
       multiply(translation(x, (trunkHeight+SHORELINE_SETTINGS.landY)*0.5, z),
         scaling(0.25, (trunkHeight-SHORELINE_SETTINGS.landY)*0.5, 0.25)),
       { baseColor: [0.36, 0.22, 0.12], specular: 0.04 }

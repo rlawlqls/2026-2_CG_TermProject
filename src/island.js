@@ -2,7 +2,8 @@
 
 // ============================================================================
 // 땅 모양(섬 외곽선)과 맵 두께(땅 단면) (담당: C)
-// 계약: createIslandOutline(parkRing)                → outline ([x, z] 배열, 닫는 점 없음)
+// 주요 함수:
+//       createIslandOutline(parkRing)                → outline ([x, z] 배열, 닫는 점 없음)
 //       createLandMeshData(outline, lakeRing, bounds) → 잔디 윗면 MeshData (호수 자리는 비움)
 //       clipPathsToOutline(pathFeatures, outline)    → 섬 밖으로 나간 산책로를 가장자리에서 자른 목록
 //       createIslandMask(outline, cellSize)          → (x, z) => 섬 안쪽인지 (눈 입자용)
@@ -10,13 +11,11 @@
 //       drawIsland(renderer, island, map)            ← map.islandOutline (없으면 그리지 않음)
 //       getIslandExtent(bounds) → { centerX, centerZ, halfWidth, halfDepth, rimDepth }
 //
-// 땅 모양: 직사각형 대신 공원 경계(가장 바깥 산책로를 따라가는 선, map JSON 의 parkBoundary)를
-// 바깥으로 조금 넓히고 모서리를 둥글려서, 안내도처럼 공원이 섬 모양으로 떠 있게 합니다.
+// 땅 모양: 공원 경계(map JSON 의 parkBoundary)를 바깥으로 조금 넓히고 모서리를 둥글려 섬 모양으로 만든다.
 //   1) 바깥으로 넓히기: 각 꼭짓점을 바깥 법선 방향으로 margin 만큼 밀어냄 (가장 바깥 산책로가 가장자리에 붙지 않게)
-//   2) 둥글리기: Chaikin 곡선 — 변마다 1/4, 3/4 지점의 두 점으로 바꾸면 모서리가 깎여 부드러워짐.
-//      몇 번 반복하면 꺾인 다각형이 매끈한 곡선에 가까워집니다.
+//   2) 둥글리기: Chaikin 곡선. 변마다 1/4, 3/4 지점의 두 점으로 바꾸는 것을 반복하면 매끈한 곡선에 가까워짐
 //
-// 윗면(잔디)은 A 의 map.js 가 createLandMeshData 로 만들어 그리고, 이 파일은 그 아래 두께를 그립니다.
+// 윗면(잔디)은 map.js 가 createLandMeshData 로 만들어 그리고, 이 파일은 그 아래 두께(옆면·바닥면)를 그린다.
 //
 //   ╭──────────────────────────╮  ← 잔디 윗면 (y = topY), 외곽선 모양
 //   │▒▒ 잔디 뿌리 ▒▒▒▒▒▒▒▒▒▒▒▒▒│
@@ -25,16 +24,16 @@
 //   │·• 자갈 ·•·•·•·•·•·•·•·•··│
 //   ╰──────────────────────────╯  ← 바닥면 (아래를 향한 면, 자갈)
 //
-// 옆면 텍스처 좌표: u = 외곽선을 따라간 거리 / 반복 간격, v = 1 − (윗면에서 내려간 깊이 / 두께)
-// → 어느 곳이든 같은 깊이에 같은 지층이 오고, 둘레를 따라 무늬가 이어집니다.
+// 옆면 텍스처 좌표: u = 외곽선을 따라간 거리 / 반복 간격, v = 1 - (윗면에서 내려간 깊이 / 두께)
+// 그래서 어디서나 같은 깊이에 같은 지층이 오고, 둘레를 따라 무늬가 이어진다.
 // ============================================================================
 
 const ISLAND = Object.freeze({
   topY: SURFACE_HEIGHTS.grass,
-  thicknessRatio: 0.034, // 두께 = 짧은 변 × 0.034 (280 → 약 9.5). 예전 어두운 흙층(약 6)에 잔디 뿌리·자갈만 더한 정도
+  thicknessRatio: 0.034, // 두께 = 짧은 변 × 0.034 (짧은 변 280이면 약 9.5)
   textureRepeat: 64,    // 옆면 텍스처 한 장이 덮는 벽 길이
   margin: 8,            // 공원 경계 바깥으로 넓힐 거리 (가장 바깥 산책로 밖 잔디 여백)
-  smoothPasses: 3,      // Chaikin 둥글리기 반복 횟수 (64점 → 512점)
+  smoothPasses: 3,      // Chaikin 둥글리기 반복 횟수 (한 번에 점 개수 2배)
 });
 
 function islandHash(x, y) {
@@ -56,8 +55,8 @@ function getIslandExtent(bounds) {
 }
 
 // 땅 단면 텍스처 (256 × 64, 위 = 지면 쪽). 지층 경계를 가로 방향 사인파로 흔들어
-// 자를 대고 그은 줄이 아니라 자연스러운 흙 층처럼 보이게 합니다.
-// 가로 주기가 256px 의 약수인 사인파만 써서 텍스처를 반복해도 이음매가 없습니다.
+// 반듯한 줄이 아니라 자연스러운 흙 층처럼 보이게 한다.
+// 가로 주기가 256px 의 약수인 사인파만 써서 텍스처를 반복해도 이음매가 없다.
 function createSoilCanvas() {
   const width = 256;
   const height = 64;
@@ -83,8 +82,8 @@ function createSoilCanvas() {
       while (k < layers.length - 1) {
         const [end, , amp] = layers[k];
         const wave = amp * (Math.sin(a * 2 + k * 1.7) * 0.6 + Math.sin(a * 5 + k * 2.9) * 0.4);
-        // 어두운 흙 ↔ 연한 흙 경계에는 6×4px 칸마다 무작위로 경계를 위아래로 밀어
-        // 두 흙이 덩어리째 서로 파고든 것처럼 섞이게 합니다.
+        // 어두운 흙과 연한 흙의 경계는 6×4px 칸마다 무작위로 위아래로 밀어
+        // 두 흙이 덩어리째 서로 파고든 것처럼 섞이게 한다.
         const mix = k === DARK_SOIL ? (islandHash(Math.floor(x / 6) + 40, Math.floor(y / 4)) - 0.5) * 0.14 : 0;
         if (depth < end + wave + mix) break;
         k++;
@@ -107,7 +106,7 @@ function createSoilCanvas() {
   return canvas;
 }
 
-// ---- 외곽선 -------------------------------------------------------------------
+// ---- 외곽선 ----
 // 닫는 점(첫 점과 같은 마지막 점)을 뺀 복사본
 function islandOpenRing(ring) {
   const points = ring.map(([x, z]) => [x, z]);
@@ -139,9 +138,9 @@ function islandInsideRing([x, z], ring) {
 }
 
 // 1) 바깥으로 넓히기
-// 변 a→b 의 바깥 법선: 반시계 다각형이면 오른쪽 법선 (dz, −dx) 가 바깥을 향함 (시계 방향이면 반대).
-// 꼭짓점은 양옆 두 변의 법선 평균 방향으로 밀되, 두 변과의 거리가 margin 이 되도록
-// 1 / cos(반각) 만큼 더 밉니다 (마이터). 뾰족한 곳에서 너무 멀리 튀지 않게 2배로 제한합니다.
+// 변 a→b 의 바깥 법선: 반시계 다각형이면 오른쪽 법선 (dz, -dx) 가 바깥을 향한다 (시계 방향이면 반대).
+// 꼭짓점은 양옆 두 변 법선의 평균 방향으로 margin / cos(반각) 만큼 민다 (miter).
+// 뾰족한 곳에서 너무 멀리 튀지 않게 최대 2배로 제한한다.
 function islandOffsetRing(ring, distance) {
   const sign = islandRingArea(ring) > 0 ? 1 : -1;
   const edgeNormals = ring.map(([x0, z0], i) => {
@@ -162,7 +161,7 @@ function islandOffsetRing(ring, distance) {
   });
 }
 
-// 2) Chaikin 둥글리기: 변 p→q 마다 p 쪽 1/4 지점과 q 쪽 1/4 지점 두 점을 남깁니다.
+// 2) Chaikin 둥글리기: 변 p→q 마다 p 쪽 1/4 지점과 q 쪽 1/4 지점 두 점을 남긴다.
 function islandChaikin(ring) {
   const result = [];
   ring.forEach(([x0, z0], i) => {
@@ -179,11 +178,11 @@ function createIslandOutline(parkRing) {
   return outline;
 }
 
-// ---- 다각형 채우기 (세로 띠 분할) ---------------------------------------------------
-// 모든 꼭짓점의 x 좌표로 세로 띠를 나누면, 띠 하나 안에서는 각 변이 직선 한 개로 지나갑니다.
-// 띠 가운데에서 변들을 z 순서로 정렬하면 (1,2번), (3,4번) … 변 사이가 다각형 안쪽입니다(짝홀 규칙).
-// 그 구간마다 사다리꼴 하나를 만듭니다. 외곽선과 호수 고리를 함께 넣으면 호수 자리는 자동으로 비고,
-// 오목한 모양에서도 바깥을 덮는 삼각형이 생기지 않습니다. (A 의 직사각형 지면 분할과 같은 방식)
+// ---- 다각형 채우기 (세로 띠 분할) ----
+// 모든 꼭짓점의 x 좌표로 세로 띠를 나누면, 띠 하나 안에서는 각 변이 직선 한 개로 지나간다.
+// 띠 가운데에서 변들을 z 순서로 정렬하면 (1,2번), (3,4번) … 변 사이가 다각형 안쪽이다 (짝홀 규칙).
+// 그 구간마다 사다리꼴 하나를 만든다. 외곽선과 호수 고리를 함께 넣으면 호수 자리는 자동으로 비고,
+// 오목한 모양에서도 바깥을 덮는 삼각형이 생기지 않는다.
 function islandFillStrips(rings, y, normalY, uvOf, data) {
   const xs = [...new Set(rings.flatMap((ring) => ring.map((p) => p[0])))].sort((a, b) => a - b);
   const zAt = ([a, b], x) => a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]);
@@ -213,7 +212,7 @@ function islandFillStrips(rings, y, normalY, uvOf, data) {
         data.normals.push(0, normalY, 0);
         data.uvs.push(...uvOf(x, z));
       });
-      // 윗면은 기존 지면과 같은 감김 순서, 바닥면(아래를 향함)은 반대 순서
+      // 윗면과 바닥면(아래를 향함)은 감김 순서를 반대로 함
       if (normalY > 0) data.indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
       else data.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
@@ -229,7 +228,7 @@ function islandToMeshData(data) {
   };
 }
 
-// 잔디 윗면: 외곽선 안쪽 − 호수. UV 는 기존 직사각형 지면과 같게 (맵 전체에 32번 반복)
+// 잔디 윗면: 외곽선 안쪽에서 호수를 뺀 영역. UV 는 맵 bounds 기준으로 32번 반복
 function createLandMeshData(outline, lakeRing, bounds) {
   const data = { positions: [], normals: [], uvs: [], indices: [] };
   const width = bounds.maxX - bounds.minX;
@@ -239,7 +238,7 @@ function createLandMeshData(outline, lakeRing, bounds) {
   return islandToMeshData(data);
 }
 
-// ---- 산책로 자르기 ---------------------------------------------------------------
+// ---- 산책로 자르기 ----
 // 선분 a→b 가 외곽선과 만나는 점 중 a 에 가장 가까운 점
 function islandOutlineCrossing(a, b, outline) {
   let bestT = 1;
@@ -258,8 +257,8 @@ function islandOutlineCrossing(a, b, outline) {
   return [a[0] + (b[0] - a[0]) * bestT, a[1] + (b[1] - a[1]) * bestT];
 }
 
-// 외곽선 밖으로 나간 산책로(공원 밖 도로로 이어지는 길)는 섬 가장자리에서 끊습니다.
-// 전부 안에 있는 산책로는 그대로 두고, 밖으로 나가는 것만 안쪽 구간들(LineString)로 나눕니다.
+// 외곽선 밖으로 나간 산책로(공원 밖 도로로 이어지는 길)는 섬 가장자리에서 끊는다.
+// 전부 안에 있는 산책로는 그대로 두고, 밖으로 나가는 것만 안쪽 구간들(LineString)로 나눈다.
 function clipPathsToOutline(pathFeatures, outline) {
   const result = [];
   pathFeatures.forEach((feature) => {
@@ -295,12 +294,11 @@ function clipPathsToOutline(pathFeatures, outline) {
   return result;
 }
 
-// ---- 섬 안쪽 판정 (눈 입자 등) ----------------------------------------------------
-// 매 프레임 입자 1200개마다 외곽선 504개 변과 비교하면 계산이 많으므로,
-// 처음 한 번 섬을 cellSize 크기의 격자로 나눠 "안쪽 칸"을 표시해 두고 칸 번호로 바로 찾습니다.
-// 격자 만들기도 줄(z) 단위로: 줄 가운데를 가로지르는 외곽선 교점들의 x 를 정렬하면
-// (1,2번), (3,4번) … 교점 사이가 섬 안쪽입니다 (윗면 채우기와 같은 짝홀 규칙).
-// 반환: (x, z) → 섬 안쪽이면 true
+// ---- 섬 안쪽 판정 (눈 입자 등) ----
+// 매 프레임 입자마다 외곽선의 모든 변과 비교하면 계산이 많으므로,
+// 처음 한 번 섬을 cellSize 격자로 나눠 안쪽 칸을 표시해 두고 칸 번호로 바로 찾는다.
+// 격자는 줄(z)마다 외곽선 교점들의 x 를 정렬해 (1,2번), (3,4번) … 교점 사이를 안쪽으로 표시한다 (짝홀 규칙).
+// 반환: (x, z) => 섬 안쪽이면 true
 function createIslandMask(outline, cellSize = 2) {
   const xs = outline.map((p) => p[0]);
   const zs = outline.map((p) => p[1]);
@@ -333,9 +331,9 @@ function createIslandMask(outline, cellSize = 2) {
   };
 }
 
-// ---- 두께 (옆면 + 바닥면) ----------------------------------------------------------
-// 외곽선 꼭짓점마다 위·아래 두 점을 두고 띠로 잇습니다. 법선은 꼭짓점의 바깥 방향(양옆 변 평균)이라
-// 둥근 외곽선을 따라 빛이 매끄럽게 바뀝니다. 텍스처 이음매를 위해 첫 점을 끝에 한 번 더 넣습니다.
+// ---- 두께 (옆면 + 바닥면) ----
+// 외곽선 꼭짓점마다 위·아래 두 점을 두고 띠로 잇는다. 법선은 꼭짓점의 바깥 방향(양옆 변 평균)이라
+// 둥근 외곽선을 따라 음영이 매끄럽게 바뀐다. 텍스처 이음매를 위해 첫 점을 끝에 한 번 더 넣는다.
 function createSlabMeshData(outline, thickness) {
   const data = { positions: [], normals: [], uvs: [], indices: [] };
   const top = ISLAND.topY;
@@ -364,7 +362,7 @@ function createSlabMeshData(outline, thickness) {
     }
   }
 
-  // 바닥면: 바위 줄(맨 아래)만 쓰고 u 는 x 로 반복
+  // 바닥면: 텍스처 맨 아래 자갈층만 쓰고 u 는 x 로 반복
   islandFillStrips([outline], bottom, -1, (x) => [x / repeat, vBottom + 0.02], data);
   return islandToMeshData(data);
 }
@@ -377,9 +375,8 @@ function initIsland(renderer) {
   };
 }
 
-// 외곽선(지도 로딩 후 map.islandOutline)이 생기거나 바뀌었을 때만 메시를 다시 만듭니다.
-// 외곽선이 없으면(지도 로딩 전) 그리지 않습니다. 예전에는 bounds 직사각형으로 대신 그려서
-// F5 직후 네모난 흙 판이 잠깐 보였습니다.
+// 외곽선(지도 로딩 후 map.islandOutline)이 생기거나 바뀌었을 때만 메시를 다시 만든다.
+// 지도 로딩 전(외곽선 없음)에는 그리지 않는다.
 function drawIsland(renderer, island, map) {
   if (!map.islandOutline) return;
   if (map.islandOutline !== island.source) {

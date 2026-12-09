@@ -1,11 +1,11 @@
 'use strict';
 
-// 정적 객체의 설치 기준. 수면·다리·기단의 고도는 각 구조의 설정을 유지합니다.
+// 정적 객체를 놓는 기준 높이. 수면·다리·기단 높이는 각 파일의 설정을 따른다.
 const SURFACE_HEIGHTS=Object.freeze({grass:-0.08,pathOffset:0.002});
 function getPathSurfaceHeight(){return SURFACE_HEIGHTS.grass+SURFACE_HEIGHTS.pathOffset;}
 
-// 실제 설치 면 삼각형의 XZ barycentric 보간. 셀 인덱스는 로딩 시 한 번 만듭니다.
-// 겹친 면에서는 가장 높은 면(산책로/기단/주춧돌)을 선택합니다.
+// (x, z) 위치의 높이를 설치 면 삼각형의 barycentric 보간으로 구한다. 삼각형 검색용 격자는 로딩 때 한 번 만든다.
+// 여러 면이 겹치면 가장 높은 면(산책로·기단·주춧돌)을 고른다.
 function createSurfaceHeightQuery(meshes){
   const cells=new Map(),cellSize=8;
   for(const mesh of meshes){
@@ -14,7 +14,7 @@ function createSurfaceHeightQuery(meshes){
     for(let i=0;i<indices.length;i+=3){
       const vertices=[0,1,2].map(j=>Array.from(p.slice(indices[i+j]*3,indices[i+j]*3+3)));
       const [a,b,c]=vertices,det=(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
-      if(Math.abs(det)<1e-8)continue; // 수직 벽은 설치 면이 아닙니다.
+      if(Math.abs(det)<1e-8)continue; // 수직 벽은 설치 면에서 제외
       const triangle={a,b,c,det};
       const xs=vertices.map(v=>v[0]),zs=vertices.map(v=>v[2]);
       for(let x=Math.floor(Math.min(...xs)/cellSize);x<=Math.floor(Math.max(...xs)/cellSize);x++)

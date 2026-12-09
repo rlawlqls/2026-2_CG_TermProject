@@ -3,15 +3,15 @@
 // ============================================================================
 // 공통 렌더러 (담당: C)
 // HW2 common/app.js 의 createShader / createProgram / createAttributeBuffer /
-// createTexture / drawSphere 를 Mesh 단위로 재사용할 수 있게 정리했습니다.
+// createTexture / drawSphere 를 Mesh 단위로 쓸 수 있게 묶음
 //
-// 계약 (deokjin_park_project_plan.md 7장):
+// 주요 함수:
 //   renderer.createMesh(meshData)                 → GPU Mesh 핸들
 //   renderer.loadTexture(url, options)            → Promise<Texture>
 //   renderer.drawMesh(mesh, modelMatrix, material)
 // ============================================================================
 
-// 재질 기본값. drawMesh 에 넘기는 material 객체에서 필요한 값만 덮어씁니다.
+// 재질 기본값. drawMesh 의 material 에서 필요한 값만 덮어씀
 const DEFAULT_MATERIAL = {
   baseColor: [1, 1, 1],
   texture: null,      // null 이면 baseColor 만 사용
@@ -22,13 +22,13 @@ const DEFAULT_MATERIAL = {
   emissive: [0, 0, 0],
   opacity: 1.0,
   beam: false,
-  beamSoft: false,    // 가로등 빛 기둥 (C): beam 과 함께 true
-  decalFade: [0, 0],  // 바닥 빛 판 거리 페이드 [시작, 끝] (C). [0, 0] 이면 사용 안 함
+  beamSoft: false,    // 가로등 빛 기둥용 (beam 과 함께 true)
+  decalFade: [0, 0],  // 바닥 빛 판 거리 페이드 [시작, 끝]. [0, 0] 이면 끔
 };
 
 function createRenderer(gl) {
   const shadowDerivatives=gl.getExtension('OES_standard_derivatives');
-  // ---- HW2 app.js: createShader / createProgram ----------------------------
+  // ---- HW2 app.js: createShader / createProgram ----
   function createShader(type, source) {
     const shader = gl.createShader(type);
     gl.shaderSource(shader, source);
@@ -44,7 +44,7 @@ function createRenderer(gl) {
   }
 
   function createProgram(vertexSource, fragmentSource) {
-    // 그림자 깊이 보정은 bump/보간 법선 대신 실제 rasterized triangle의 기울기를 씁니다.
+    // 태양 그림자 bias 를 실제 삼각형 면의 기울기로 계산하려고 미분 확장을 켬
     if(shadowDerivatives&&fragmentSource.includes('float sunShadowVisibility('))
       fragmentSource='#extension GL_OES_standard_derivatives : enable\n#define SUN_SHADOW_DERIVATIVES\n'+fragmentSource;
     const program = gl.createProgram();
@@ -90,9 +90,9 @@ function createRenderer(gl) {
     u[name] = gl.getUniformLocation(program, name);
   });
 
-  // ---- 깊이 패스 (C): 탐조등 Shadow Map · 카메라 Scene Depth 공용 ------------------
-  // WEBGL_depth_texture 로 깊이를 텍스처에 그립니다. 지원하지 않으면 depthSupported = false 이고
-  // 탐조등은 그림자·장면 깊이 없이 그립니다.
+  // ---- 깊이 패스: 탐조등 Shadow Map, 카메라 Scene Depth 공용 ----
+  // WEBGL_depth_texture 로 깊이를 텍스처에 그린다.
+  // 지원하지 않으면 depthSupported = false, 탐조등은 그림자 없이 그림
   const depthTextureExt = gl.getExtension('WEBGL_depth_texture');
   const depthProgram = createProgram(DEPTH_VERTEX_SHADER, DEPTH_FRAGMENT_SHADER);
   const depthAttrib = gl.getAttribLocation(depthProgram, 'aPosition');
@@ -102,7 +102,7 @@ function createRenderer(gl) {
   };
   let depthMode = false;   // true 인 동안 drawMesh 는 불투명 메시의 깊이만 그림
 
-  // 깊이 텍스처 + (호환용) 색 렌더버퍼를 붙인 Framebuffer. 크기가 같으면 기존 대상을 그대로 씁니다.
+  // 깊이 텍스처 + 색 렌더버퍼(호환용)를 붙인 Framebuffer. 크기가 같으면 재사용
   function createDepthTarget(width, height, previous = null) {
     if (!depthTextureExt) return null;
     if (previous && previous.width === width && previous.height === height) return previous;
@@ -138,9 +138,9 @@ function createRenderer(gl) {
     return { framebuffer, texture, color, width, height };
   }
 
-  // target 에 viewProjection 시점의 깊이를 그립니다. drawScene() 안의 renderer.drawMesh 호출이
-  // 깊이 전용 셰이더로 바뀌고, 투명·빛 효과 메시(opacity < 1, beam)는 건너뜁니다.
-  // polygonOffset: Shadow Map 에서 표면이 자기 그림자를 받는 얼룩(shadow acne)을 줄입니다.
+  // target 에 viewProjection 시점의 깊이를 그린다.
+  // 이 동안 drawMesh 는 깊이 전용 셰이더를 쓰고, 투명·빛 효과 메시(opacity < 1, beam)는 건너뜀
+  // polygonOffset: shadow acne(표면이 자기 그림자를 받는 얼룩) 감소
   function renderDepth(target, viewProjection, drawScene, options = {}) {
     if (!target) return;
     const viewport = gl.getParameter(gl.VIEWPORT);
@@ -163,7 +163,7 @@ function createRenderer(gl) {
     if(options.cullFace===false)gl.disable(gl.CULL_FACE);
     gl.useProgram(depthProgram);
     gl.uniformMatrix4fv(depthUniforms.viewProjection, false, viewProjection);
-    // 다른 셰이더가 켜 둔 normal·uv 배열이 남아 있으면 크기 검사에 걸릴 수 있어 위치 외에는 끕니다.
+    // 다른 셰이더가 켜 둔 normal·uv 배열이 남아 있으면 오류가 나서 위치 외에는 끔
     for (let i = 0; i < 8; i++) if (i !== depthAttrib) gl.disableVertexAttribArray(i);
     depthMode = true;
     try {
@@ -182,8 +182,8 @@ function createRenderer(gl) {
     }
   }
 
-  // ---- 하늘 (C): 화면 전체 삼각형 + 하늘 셰이더 -----------------------------
-  // 사각형(삼각형 2개) 대신 화면을 넘치게 덮는 큰 삼각형 1개를 씁니다.
+  // ---- 하늘: 화면 전체 삼각형 + 하늘 셰이더 ----
+  // 사각형(삼각형 2개) 대신 화면을 넘치게 덮는 큰 삼각형 1개 사용
   const skyProgram = createProgram(SKY_VERTEX_SHADER, SKY_FRAGMENT_SHADER);
   const skyPositionLocation = gl.getAttribLocation(skyProgram, 'aPosition');
   const skyUniforms = {};
@@ -197,7 +197,7 @@ function createRenderer(gl) {
   gl.bindBuffer(gl.ARRAY_BUFFER, skyTriangle);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
 
-  // ---- Mesh ----------------------------------------------------------------
+  // ---- Mesh ----
   function createBuffer(target, data) {
     const buffer = gl.createBuffer();
     gl.bindBuffer(target, buffer);
@@ -226,17 +226,17 @@ function createRenderer(gl) {
     gl.vertexAttribPointer(location, size, gl.FLOAT, false, 0, 0);
   }
 
-  // ---- Texture (HW2 createTexture 기반) -------------------------------------
+  // ---- Texture (HW2 createTexture 기반) ----
   function isPowerOf2(value) {
     return (value & (value - 1)) === 0;
   }
 
-  // options.repeat: true 면 REPEAT + Mipmap (2의 거듭제곱 크기 이미지에서만)
-  // 로딩 전에는 material.texture 를 null 로 두면 baseColor 로 그려집니다.
+  // options.repeat: true 면 REPEAT + Mipmap (2의 거듭제곱 크기 이미지만)
+  // 로딩 전에는 material.texture 를 null 로 두면 baseColor 로 그려짐
   function createTextureFromSource(source, options = {}) {
     const texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    // 텍스처 Y축 반전은 이 로더 한 곳에서만 적용합니다 (UV에서 중복 반전 금지).
+    // 텍스처 Y축 반전은 여기서만 한다 (UV 쪽에서 또 뒤집지 않기)
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
     applyTextureParameters(source.width, source.height, options);
@@ -271,7 +271,7 @@ function createRenderer(gl) {
     });
   }
 
-  // 이미지 파일이 준비되기 전 테스트용 체크무늬 텍스처 (canvas로 생성)
+  // 테스트용 체크무늬 텍스처 (canvas 로 생성)
   function createCheckerTexture(colorA = '#6a9a4a', colorB = '#5a8a3e', size = 64, cells = 8) {
     const canvas = document.createElement('canvas');
     canvas.width = size;
@@ -287,17 +287,17 @@ function createRenderer(gl) {
     return createTextureFromSource(canvas, { repeat: true });
   }
 
-  // 코드로 그린 canvas 를 텍스처로 (섬 지층 등). REPEAT 를 쓰려면 2의 거듭제곱 크기
+  // 코드로 그린 canvas 를 텍스처로 사용 (섬 지층 등). REPEAT 는 2의 거듭제곱 크기만
   function createCanvasTexture(canvas, options = {}) {
     return createTextureFromSource(canvas, options);
   }
 
-  // ---- Frame ---------------------------------------------------------------
+  // ---- Frame ----
   let viewProjectionMatrix = identity();
-  let frameLighting = null;   // 이번 프레임 조명. 가로등 등이 lampEmissive 를 읽어 감
+  let frameLighting = null;   // 이번 프레임 조명 (가로등이 lampEmissive 를 읽음)
 
-  // clear 직후, 맵보다 먼저 한 번: 하늘 배경을 그립니다.
-  // 깊이를 쓰지 않으므로 이후 그리는 모든 물체가 하늘 앞에 보입니다.
+  // clear 직후 맵보다 먼저 하늘 배경을 그린다.
+  // 깊이를 쓰지 않아서 이후 그리는 물체가 모두 하늘 앞에 보임
   function drawSky(camera, lighting) {
     const inverse = new Float32Array(16);
     glMatrix.mat4.invert(inverse, multiply(camera.projection, camera.view));
@@ -324,11 +324,11 @@ function createRenderer(gl) {
     gl.enable(gl.DEPTH_TEST);
   }
 
-  // 가로등 점광원 (C). 셰이더 배열 크기(MAX_LAMP_LIGHTS)를 넘으면 카메라에서 가까운 등만 보냅니다.
+  // 가로등 점광원. 셰이더 배열 크기(MAX_LAMP_LIGHTS)를 넘으면 카메라에서 가까운 등만 보냄
   const MAX_LAMP_LIGHTS = 64;
   function setLampLights(lamps, eye) {
     if (!lamps || lamps.count === 0 || lamps.intensity <= 0) {
-      gl.uniform1i(u.uLampCount, 0);   // 낮: 셰이더가 반복 없이 건너뜀
+      gl.uniform1i(u.uLampCount, 0);   // 낮에는 0 (셰이더 반복 생략)
       return;
     }
     let positions = lamps.positions;
@@ -352,7 +352,7 @@ function createRenderer(gl) {
     gl.uniform1f(u.uLampRange, lamps.range);
   }
 
-  // 다리 등갓·발밑 조명 점광원 (C). bridge.js getBridgeLights 가 카메라에서 가까운 것만 골라 넘깁니다.
+  // 다리 등 점광원. 카메라에서 가까운 것만 bridge.js 에서 골라서 넘김
   function setBridgeLights(lights) {
     if (!lights || lights.count === 0) {
       gl.uniform1i(u.uBridgeLightCount, 0);
@@ -366,7 +366,7 @@ function createRenderer(gl) {
     gl.uniform1f(u.uBridgeLightRange, lights.range);
   }
 
-  // 매 프레임 시작 시 한 번: 카메라·조명·탐조등·가로등·다리 등 uniform 설정
+  // 프레임 시작 시 한 번: 카메라·조명·탐조등·가로등·다리 등 uniform 설정
   function beginFrame(camera, lighting, spotlight, lampLights, bridgeLights = null) {
     frameLighting = lighting;
     gl.useProgram(program);
@@ -391,7 +391,7 @@ function createRenderer(gl) {
       gl.uniform1f(u.uSpotRange, spotlight.range);
       gl.uniform3fv(u.uSpotColor, spotlight.color);
     }
-    // 탐조등 그림자 (spotlight.shadow 는 src/spotlight.js 의 renderSpotlightDepth 가 채움)
+    // 탐조등 그림자 (spotlight.shadow 는 renderSpotlightDepth 에서 채움)
     const shadow = spotlight.enabled ? spotlight.shadow : null;
     gl.uniform1i(u.uSpotShadowEnabled, shadow ? 1 : 0);
     if (shadow) bindSpotShadow(u, shadow);
@@ -401,8 +401,8 @@ function createRenderer(gl) {
     setBridgeLights(bridgeLights);
   }
 
-  // 탐조등 그림자 uniform 을 현재 program 에 설정합니다. Shadow Map 은 텍스처 unit 3 에 둡니다.
-  // (unit 0 은 재질 텍스처, 0~2 는 수면이 사용) 수면·빛기둥 셰이더도 같은 함수로 설정합니다.
+  // 탐조등 그림자 uniform 설정. Shadow Map 은 텍스처 unit 3
+  // (unit 0 은 재질 텍스처, 0~2 는 수면용). 수면·빛기둥 셰이더도 이 함수 사용
   const SPOT_SHADOW_UNIT = 3;
   function bindSpotShadow(uniforms, shadow) {
     gl.activeTexture(gl.TEXTURE0 + SPOT_SHADOW_UNIT);
@@ -414,7 +414,7 @@ function createRenderer(gl) {
     gl.uniform1f(uniforms.uSpotShadowTexel, 1 / shadow.size);
   }
 
-  // 태양광 전용 unit 7. 수면/탐조등/정적 조명 지도(unit 0~6)와 독립입니다.
+  // 태양 그림자는 unit 7 (0~6 은 수면·탐조등·정적 조명 지도가 사용)
   function bindSunShadow(uniforms, shadow) {
     gl.uniform1i(uniforms.uSunShadowEnabled,shadow?1:0);
     if(!shadow) return;
@@ -432,7 +432,7 @@ function createRenderer(gl) {
 
   function drawMesh(mesh, modelMatrix, material = {}) {
     if (depthMode) {
-      // 깊이 패스: 불투명 메시의 위치만 그림 (투명·빛 효과는 빛을 가리지 않음)
+      // 깊이 패스: 불투명 메시의 위치만 그림 (투명·빛 효과는 빛을 안 가림)
       if ((material.opacity !== undefined && material.opacity < 1) || material.beam) return;
       gl.bindBuffer(gl.ARRAY_BUFFER, mesh.position);
       gl.enableVertexAttribArray(depthAttrib);
@@ -470,7 +470,7 @@ function createRenderer(gl) {
     gl.uniform2fv(u.uDecalFade, m.decalFade);
 
     if (m.opacity < 1) {
-      // 투명 메시를 불투명 지오메트리 뒤에 그리되 깊이 테스트는 유지합니다.
+      // 투명 메시: 깊이 테스트는 하고 깊이 쓰기는 끔
       const blendEnabled = gl.isEnabled(gl.BLEND);
       const depthWrite = gl.getParameter(gl.DEPTH_WRITEMASK);
       const srcRGB = gl.getParameter(gl.BLEND_SRC_RGB);
@@ -488,7 +488,7 @@ function createRenderer(gl) {
         if (!blendEnabled) gl.disable(gl.BLEND);
       }
     } else if(m.polygonOffset) {
-      // 지면과 거의 같은 높이인 포장면의 Z-fighting만 처리합니다. 깊이 패스는 위에서 반환됩니다.
+      // 지면과 높이가 거의 같은 포장면의 Z-fighting 방지 (깊이 패스에는 적용 안 함)
       const enabled=gl.isEnabled(gl.POLYGON_OFFSET_FILL);
       const factor=gl.getParameter(gl.POLYGON_OFFSET_FACTOR),units=gl.getParameter(gl.POLYGON_OFFSET_UNITS);
       gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(...m.polygonOffset);
@@ -504,7 +504,7 @@ function createRenderer(gl) {
   return {
     gl,
     program,
-    createProgram,   // 눈 입자 등 별도 셰이더가 필요할 때 사용
+    createProgram,   // 눈 입자처럼 별도 셰이더가 필요할 때
     createMesh,
     loadTexture,
     createCheckerTexture,
@@ -512,7 +512,7 @@ function createRenderer(gl) {
     drawSky,
     beginFrame,
     drawMesh,
-    createDepthTarget,   // 탐조등 Shadow Map · Scene Depth 용 깊이 Framebuffer
+    createDepthTarget,   // 탐조등 Shadow Map, Scene Depth 용
     renderDepth,
     bindSpotShadow,
     bindSunShadow,

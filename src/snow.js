@@ -1,18 +1,18 @@
 'use strict';
 
 // ============================================================================
-// 눈 내림 효과 (담당: A) — 개인 자유 기능 (A)
-// 계약: initSnow(renderer, bounds) → snow
-//       updateSnow(snow, dt, bounds, isInside)   ← isInside(x, z): 섬 안쪽 판정 (선택, C 가 전달)
+// 눈 내림 효과 (담당: A) - 개인 자유 기능
+// 주요 함수: initSnow(renderer, bounds) → snow
+//       updateSnow(snow, dt, bounds, isInside)   isInside(x, z): 섬 안쪽 판정 (선택)
 //       drawSnow(renderer, snow, view, projection, lighting, lights)
-//         ← lights (선택): { eye, lampLights, bridgeLights, spotlight }
+//         lights (선택): { eye, lampLights, bridgeLights, spotlight }
 //
-// 구현 방향 (계획서 5.6):
-//   - 공원 전체 지도 경계에 입자를 균일하게 배치
+// 구현 방식:
+//   - 공원 지도 경계 안에 입자를 균일하게 배치
 //   - 매 프레임 아래로 이동, 바닥에 닿으면 위쪽에서 재생성
 //   - GL_POINTS + 별도의 간단한 shader (renderer.createProgram 사용)
-//   - 하나의 동적 Buffer (gl.DYNAMIC_DRAW + bufferSubData)
-//   - drawSnow 후에는 renderer.beginFrame 이 다음 프레임에 기본 program 을 다시 설정합니다.
+//   - 동적 Buffer 사용 (gl.DYNAMIC_DRAW + bufferSubData)
+//   - drawSnow 후에는 renderer.beginFrame이 다음 프레임에 기본 program을 다시 설정한다.
 // ============================================================================
 
 const SNOW_COUNT = 1200;
@@ -20,27 +20,26 @@ const SNOW_HORIZONTAL_PADDING = 8;
 const SNOW_BOTTOM = 0.3;
 const SNOW_TOP = 38;
 
-// 밤에도 보이는 눈 (C, 2026-12-05)
-//   1) 밝기: 해가 지는 순간 바로 어두워지지 않게, 하늘 밝기보다 늘 조금 밝게 (하늘이 밝은 노을 무렵에도 눈이 하늘보다 어둡지 않음)
-//   2) 조명: 가로등·다리 등갓 근처의 눈은 그 빛을 받아 밝게 빛남 (점광원 거리 감쇠, 입자마다 vertex shader 에서 계산)
-//   3) 카메라 주변 층: 맵 전체에 흩어진 1200개만으로는 가까이에 눈이 몇 개 없어서, 카메라를 둘러싼 상자 안에 눈을 더 둔다.
-//      상자 안 좌표를 카메라 기준으로 되풀이(mod)해서 그리므로 카메라가 어디로 가도 주변에 늘 눈이 있다.
+// 밤에도 보이는 눈
+//   1) 밝기: 하늘(배경색) 밝기보다 늘 조금 밝게 해서 노을·밤에도 눈이 보이게 한다.
+//   2) 조명: 가로등·다리 등 근처의 눈은 점광원 거리 감쇠로 밝아진다 (입자마다 vertex shader에서 계산).
+//   3) 카메라 주변 층: 카메라를 둘러싼 상자 안에 눈을 더 두고, 좌표를 카메라 기준으로 mod 연산해 되풀이한다.
 const SNOW_SETTINGS = {
-  fallSpeedScale: 0.8,    // 기존 낙하 속도의 80% (맵 전체·카메라 주변 층 공통)
-  brightnessScale: 0.9,   // 기본 밝기만 10% 감소. 조명에 의한 발광은 별도 계산
-  nightBrightness: 0.55,   // 밤 기본 밝기 (낮 = 1). 전: 0.30
-  nightOpacity: 0.75,      // 밤 불투명도 (낮 = 0.9). 전: 0.45
+  fallSpeedScale: 0.8,    // 낙하 속도 배율 (맵 전체·카메라 주변 층 공통)
+  brightnessScale: 0.9,   // 기본 밝기 배율 (조명에 의한 발광은 별도)
+  nightBrightness: 0.55,   // 밤 기본 밝기 (낮 = 1)
+  nightOpacity: 0.75,      // 밤 불투명도 (낮 = 0.9)
   skyMargin: 0.18,         // 눈 밝기 ≥ 하늘 밝기(배경색 휘도) + 이 값
   lampGain: 0.9,           // 가로등·등갓 빛을 받는 세기
-  pointScale: 88,          // 기존 110에서 20% 감소
-  pointMin: 2.0,           // 기존 2.5에서 20% 감소
-  pointMax: 6.4,           // 기존 8.0에서 20% 감소
+  pointScale: 88,          // 점 크기 배율 (clip w로 나눠 원근 적용)
+  pointMin: 2.0,           // 최소 점 크기 (픽셀)
+  pointMax: 6.4,           // 최대 점 크기 (픽셀)
   spotGain: 1.0,           // 탐조등에 의한 눈의 발광 세기
   nearCount: 2000,         // 카메라 주변 층 입자 수
   nearBox: [36, 18, 36],   // 카메라 주변 층 상자 크기 (x, y, z). 카메라 위아래 9 까지
 };
-const SNOW_MAX_LAMPS = 64;    // 가로등 점광원 최대 (renderer 와 같게)
-const SNOW_MAX_BRIDGE = 48;   // 다리 등 점광원 최대 (bridge.js maxPointLights 와 같게)
+const SNOW_MAX_LAMPS = 64;    // 가로등 점광원 최대 개수 (renderer와 같게)
+const SNOW_MAX_BRIDGE = 48;   // 다리 등 점광원 최대 개수 (bridge.js maxPointLights와 같게)
 
 const SNOW_VERTEX_SHADER = `
   attribute vec3 aPosition;
@@ -51,7 +50,7 @@ const SNOW_VERTEX_SHADER = `
   uniform vec3 uEye;
   uniform vec3 uBox;
   uniform vec2 uHeightRange;           // 눈이 내리는 높이 범위 (바닥, 꼭대기)
-  // 점광원 (C): 가로등·다리 등. 색 × 세기는 JS 에서 곱해 넘김
+  // 점광원: 가로등·다리 등. 색 × 세기는 JS에서 곱해서 넘김
   uniform vec3 uLampPositions[${SNOW_MAX_LAMPS}];
   uniform int uLampCount;
   uniform vec3 uLampLight;
@@ -135,8 +134,8 @@ function randomRange(min, max) {
   return min + Math.random() * (max - min);
 }
 
-// isInside(x, z): 섬 안쪽 판정 (C, island.js createIslandMask). 주어지면 섬 안쪽에서만 생성한다.
-// 지도 로딩 전처럼 없으면 기존처럼 bounds 직사각형 전체에 생성한다.
+// isInside(x, z): 섬 안쪽 판정 함수 (island.js createIslandMask). 주어지면 섬 안쪽에서만 생성하고,
+// 없으면(지도 로딩 전) bounds 직사각형 전체에 생성한다.
 function resetSnowParticle(snow, index, bounds, atTop = false, isInside = null) {
   const offset = index * 3;
   // 섬 안쪽이 나올 때까지 다시 뽑는다 (섬이 bounds 의 대부분을 차지해 보통 1~2번이면 됨)
@@ -254,7 +253,7 @@ function snowSkyLuminance(lighting) {
   return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 }
 
-// 가로등이 많으면 카메라에서 가까운 것만 (지금은 38개라 전부)
+// 가로등이 SNOW_MAX_LAMPS개보다 많으면 카메라에서 가까운 것만 사용
 function snowNearestLamps(lampLights, eye) {
   const count = lampLights.count;
   if (count <= SNOW_MAX_LAMPS || !eye) return { positions: lampLights.positions.subarray(0, Math.min(count, SNOW_MAX_LAMPS) * 3), count: Math.min(count, SNOW_MAX_LAMPS) };
@@ -284,15 +283,15 @@ function drawSnow(renderer, snow, view, projection, lighting, lights = {}) {
   gl.uniform3fv(u.uBox, s.nearBox);
   gl.uniform3fv(u.uEye, lights.eye || [0, 0, 0]);
 
-  // 1) 기본 밝기: 태양광 세기(daylight, 자정 달빛 0.08 은 제외하고 0~1)로 밤 ↔ 낮을 섞되,
-  //    하늘(배경색)보다 늘 skyMargin 만큼 밝게 → 해가 진 직후 밝은 노을 하늘에서도 눈이 어두운 점이 되지 않음
+  // 1) 기본 밝기: 태양광 세기(daylight, 자정 달빛 0.08을 뺀 0~1 값)로 밤과 낮 밝기를 섞고,
+  //    하늘(배경색)보다 늘 skyMargin만큼 밝게 해서 노을 하늘에서도 눈이 어두운 점으로 보이지 않게 한다.
   const daylight = Math.max(0, Math.min(1, (lighting.diffuse - 0.08) / 0.92));
   const brightness = Math.min(1, Math.max(s.nightBrightness + (1 - s.nightBrightness) * daylight,
     snowSkyLuminance(lighting) + s.skyMargin));
   gl.uniform1f(u.uBrightness, brightness*s.brightnessScale);
   gl.uniform1f(u.uOpacity, s.nightOpacity + (0.9 - s.nightOpacity) * daylight);
 
-  // 2) 가로등·다리 등 빛 (낮에는 세기 0 → 개수 0)
+  // 2) 가로등·다리 등 빛 (낮에는 세기가 0이므로 개수 0)
   const lamps = lights.lampLights;
   const lampCount = lamps && lamps.intensity > 0 ? lamps.count : 0;
   gl.uniform1i(u.uLampCount, 0);

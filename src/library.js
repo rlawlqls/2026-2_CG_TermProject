@@ -6,7 +6,7 @@
 // - 대지 = 건물 외곽 + 건물에 붙은 안마당 산책로 + 출입문(지붕 polygon) 중심의 볼록 껍질
 // - 수상 다리는 대지 경계에서 잘라 대지 위에는 그리지 않고, 잘린 끝은 난간 없이 연다.
 // - 건물: 돌 기단, 목재 벽과 문살, 기둥, 단청 띠, ㄱ자 두 날개의 팔작풍 지붕
-// - 안마당 쪽에는 기와를 얹은 낮은 담장을 두른다. pavilion.js 의 Mesh 도우미를 재사용한다.
+// - 안마당 쪽에는 기와를 얹은 낮은 담장을 두른다. pavilion.js의 Mesh 도우미 함수를 재사용한다.
 // ============================================================================
 
 const LIBRARY_NAME = '연화정 도서관';
@@ -27,7 +27,7 @@ function libraryCross2(o, a, b) {
   return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
 }
 
-// Andrew monotone chain. 결과는 XZ 평면 기준 반시계(+Y에서 볼 때) 순서.
+// 볼록 껍질 (Andrew monotone chain). 결과는 +Y에서 볼 때 반시계 순서
 function libraryConvexHull(points) {
   const sorted = points.map(([x, z]) => [x, z])
     .sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]));
@@ -45,7 +45,7 @@ function libraryConvexHull(points) {
   return build(sorted).concat(build(sorted.slice().reverse()));
 }
 
-// 볼록 다각형의 각 변을 바깥으로 d 만큼 밀고 이웃 변과의 교점을 새 꼭짓점으로 삼는다.
+// 볼록 다각형의 각 변을 바깥으로 d만큼 밀고 이웃 변과의 교점을 새 꼭짓점으로 삼는다.
 function libraryOffsetConvex(polygon, d) {
   const center = ringCentroid(polygon);
   const lines = polygon.map((a, i) => {
@@ -86,7 +86,7 @@ function libraryInsideConvex(p, polygon) {
   });
 }
 
-// inside 점 a 와 outside 점 b 사이에서 경계와 만나는 점(이분 탐색)
+// 안쪽 점 a와 바깥 점 b 사이에서 경계와 만나는 점 (이분 탐색)
 function libraryBoundaryPoint(a, b, polygon) {
   let lo = 0;
   let hi = 1;
@@ -100,7 +100,7 @@ function libraryBoundaryPoint(a, b, polygon) {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 }
 
-// 대지 위 구간은 잘라내고 바깥 구간만 남긴다. 잘린 끝점은 openEnds 로 돌려준다.
+// 대지 위 구간은 잘라내고 바깥 구간만 남긴다. 잘린 끝점은 openEnds로 돌려준다.
 function clipPolylinesOutsideSite(polylines, site) {
   const result = [];
   const openEnds = [];
@@ -207,7 +207,7 @@ function createLibrarySiteMeshes(site) {
   return { top: finishPavilionMesh(top), rock: finishPavilionMesh(rock) };
 }
 
-// 일반(비볼록 포함) 다각형을 꼭짓점마다 miter 방식으로 d 만큼 바깥으로 민다.
+// 일반(오목 포함) 다각형을 꼭짓점마다 miter 방식으로 d만큼 바깥으로 민다.
 function libraryOffsetPolygon(ring, d) {
   const sign = polygonSignedArea(ring) >= 0 ? 1 : -1;
   return ring.map((p, i) => {
@@ -229,7 +229,7 @@ function libraryOffsetPolygon(ring, d) {
   });
 }
 
-// 변마다 실제 바깥 법선(면적 부호 기준, 오목 다각형에서도 정확)
+// 변의 바깥 법선 (면적 부호 기준이라 오목 다각형에서도 정확함)
 function libraryEdgeNormal(ring, a, b) {
   const sign = polygonSignedArea(ring) >= 0 ? 1 : -1;
   const dx = b[0] - a[0];
@@ -264,7 +264,7 @@ function appendWingRoof(builder, rect, eaveY, settings) {
   const center = ringCentroid(rect);
   const edge0 = Math.hypot(rect[1][0] - rect[0][0], rect[1][1] - rect[0][1]);
   const edge1 = Math.hypot(rect[2][0] - rect[1][0], rect[2][1] - rect[1][1]);
-  // c0-c1 이 긴 변이 되도록 회전
+  // c0-c1이 긴 변이 되도록 회전
   const corners = edge0 >= edge1 ? rect : [rect[1], rect[2], rect[3], rect[0]];
   const longLength = Math.max(edge0, edge1);
   const shortLength = Math.min(edge0, edge1);
@@ -301,8 +301,7 @@ function appendWingRoof(builder, rect, eaveY, settings) {
   tri(c[1], m12, r1); tri(m12, c[2], r1);
   tri(c[3], m30, r0); tri(m30, c[0], r0);
 
-  // 윗면만 들고, 아랫선은 벽 상단과 겹치게 내려 지붕이 떠 보이지 않게 한다.
-  // 윗면과 밑면 사이는 아래의 처마 앞면으로 막아 하나의 지붕으로 연결한다.
+  // 처마 밑면은 벽 상단과 겹치게 내려 지붕이 떠 보이지 않게 한다.
   const eaveOutline = [c[0], m01, c[1], m12, c[2], m23, c[3], m30];
   const underY = eaveY - 0.12;
   const underside = eaveOutline.map(([x, , z]) => [x, underY, z]);
@@ -338,7 +337,7 @@ function createLibraryMeshes(info) {
   const baseY = s.platformTop + L.plinthHeight;
   const wallTop = baseY + L.wallHeight;
 
-  // 건물 돌 기단: 오목 외곽을 miter 로 넓혀 세운다.
+  // 건물 돌 기단: 오목 외곽을 miter로 넓혀 세운다.
   const plinth = createPavilionBuilder();
   appendPrism(plinth, libraryOffsetPolygon(footprint, L.plinthOffset), s.platformTop, baseY, 1 / 3);
 
@@ -447,7 +446,7 @@ function createLibraryMeshes(info) {
 }
 
 // 실제 연화정처럼 건물이 둘러싸지 않은 안마당 쪽에만 낮은 돌담을 잇는다.
-// 긴 변을 통째로 제외하지 않고 짧게 나눠 판정해, 건물 모서리부터 자연스럽게 이어지게 한다.
+// 변을 짧은 구간으로 나눠 구간마다 판정하므로 건물 모서리부터 담장이 이어진다.
 function createLibraryWallMeshes(info, openings) {
   const s = PAVILION_SETTINGS;
   const L = LIBRARY_SETTINGS;
@@ -459,7 +458,7 @@ function createLibraryWallMeshes(info, openings) {
   const courses = createPavilionBuilder();
   const tileEnds = createPavilionBuilder();
   const cap = createPavilionBuilder();
-  // 기존 담장 모양은 유지하고 위치만 물가 쪽(오른쪽)으로 이동한다.
+  // 담장 중심선: 대지 경계에서 0.45 안쪽
   const wallLine = libraryOffsetConvex(info.site, -0.45);
   const wallCenter = ringCentroid(wallLine);
   const baseHeight = 0.46;
@@ -467,8 +466,7 @@ function createLibraryWallMeshes(info, openings) {
   const bodyHeight = L.wallHeightCourtyard - baseHeight - trimHeight;
   const segmentLength = 0.4;
   const buildingClearance = 1.6;
-  // 기둥 바깥면(1.18m)보다 담장 중심선을 더 일찍 끝낸다.
-  // 폭 0.32m인 기와 덮개의 끝만 기둥에 닿아 통행 공간을 침범하지 않는다.
+  // 문 양옆으로 비우는 반폭. 기둥 바깥면(1.18m)보다 넓게 잡아 기와 덮개(폭 0.32m)가 통행 공간을 막지 않게 한다.
   const gateHalfWidth = 1.5;
 
   wallLine.forEach((a, i) => {
@@ -520,7 +518,7 @@ function createLibraryWallMeshes(info, openings) {
         s.platformTop + baseHeight + trimHeight * 0.5, 0.24, trimHeight * 0.5);
       appendPavilionBar(body, cube, p0, p1,
         s.platformTop + baseHeight + trimHeight + bodyHeight * 0.5, 0.18, bodyHeight * 0.5);
-      // 황토색 몸체의 얇은 가로 줄로 사진의 층층이 쌓인 벽돌 느낌을 낸다.
+      // 황토색 몸체에 얇은 가로 줄을 넣어 벽돌을 쌓은 느낌을 냄
       [0.1, 0.22, 0.34].forEach((offset) => {
         appendPavilionBar(courses, cube, p0, p1,
           s.platformTop + baseHeight + trimHeight + offset, 0.19, 0.012);

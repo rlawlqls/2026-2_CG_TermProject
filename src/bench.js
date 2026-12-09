@@ -75,7 +75,7 @@ function createBenchPlacements(data, landPaths, lakeRing, trees, lamps) {
           if (!isPointInsidePolygon(point, parkRing) || isPointInsidePolygon(point, lakeRing)) return;
           if (!farFrom(point, buildingPoints, 5.5)) return;
           if (!farFrom(point, trees, 3.4) || !farFrom(point, lamps, 3.6)) return;
-          // 교차 산책로 한가운데 놓이는 후보를 제외한다. 원래 산책로와는 중심에서 3 떨어져 있다.
+          // 다른 산책로 위에 놓이는 후보는 제외 (기준 산책로 중심선과는 3 떨어져 있음)
           const nearestPath = nearestPathSegment(point);
           if (nearestPath.distance < 2.45) return;
           const lake = benchNearestPointOnRing(point, lakeRing);
@@ -172,7 +172,7 @@ function drawBenches(renderer, benches) {
       renderer.drawMesh(benches.cube, part(x, 0.42, 0.34, 0.075, 0.4, 0.075, rotationX(-0.16)), metal);
       renderer.drawMesh(benches.cube, part(x, 0.77, 0, 0.085, 0.075, 0.52), metal);
       renderer.drawMesh(benches.cube, part(x, 1.265, 0.52, 0.085, 0.42, 0.055), metal);
-      // 받침발의 실제 밑면(local center - halfHeight)이 각 설치 면에 닿도록 합니다.
+      // 받침발 밑면(local center - halfHeight)이 각 설치 면에 닿게 함
       const front=(bench.footHeights?.[index*2]??baseY)-baseY;
       const back=(bench.footHeights?.[index*2+1]??baseY)-baseY;
       renderer.drawMesh(benches.cube, part(x, front+0.035, -0.46, 0.13, 0.035, 0.12), metal);

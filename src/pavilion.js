@@ -9,8 +9,7 @@
 // ============================================================================
 
 const PAVILION_SETTINGS = {
-  // 다리 상판 윗면(bridge.js deckTop)보다 살짝 높여 겹치는 면의 z-fighting 방지.
-  // 다리와 같은 높이여야 입구가 턱 없이 이어진다. (bridge.js 가 먼저 로드됨)
+  // 다리 상판 윗면(bridge.js deckTop)보다 살짝 높여 z-fighting 방지 (bridge.js가 먼저 로드되어야 함)
   platformTop: BRIDGE_SETTINGS.deckTop + 0.02,
   rockTop: 0.24,         // 바깥 돌 축대 윗면
   rockWidth: 0.6,        // 상판 바깥으로 나온 돌 축대 폭
@@ -67,7 +66,7 @@ function appendPavilionCube(builder, cube, modelMatrix) {
   cube.indices.forEach((index) => builder.indices.push(offset + index));
 }
 
-// start→end 를 잇는 가로 막대. local Z 축을 선분 방향으로 맞춘다.
+// start와 end를 잇는 가로 막대. local Z축을 선분 방향으로 맞춘다.
 function appendPavilionBar(builder, cube, start, end, y, halfWidth, halfHeight) {
   const dx = end[0] - start[0];
   const dz = end[1] - start[1];
@@ -96,7 +95,7 @@ function ringCentroid(ring) {
 }
 
 // 호수 안에 중심이 있는 포장 polygon = 섬, 그 섬 반경 안에 있는 건물 = 정자.
-// bridgePolylines 의 끝점 중 섬 가장자리에 닿는 점을 다리 입구로 기록한다.
+// bridgePolylines의 끝점 중 섬 가장자리에 닿는 점을 다리 입구로 기록한다.
 function findLakePavilions(data, lakeRing, bridgePolylines) {
   return data.paths
     .filter((feature) => feature.geometryType === 'Polygon' && feature.coordinates[0])
@@ -118,7 +117,7 @@ function findLakePavilions(data, lakeRing, bridgePolylines) {
         [[points[0], points[1]], [points[points.length - 1], points[points.length - 2]]].forEach(([[x, z], inner]) => {
           const distance = Math.hypot(x - center[0], z - center[1]);
           if (Math.abs(distance - radius) < 1.0) {
-            // inner: 다리 쪽 이웃 점 → 다리가 섬으로 들어오는 방향을 알 수 있다
+            // inner: 다리 쪽 이웃 점 (다리가 섬으로 들어오는 방향 계산용)
             entrances.push({ point: [x, z], inner, angle: Math.atan2(z - center[1], x - center[0]) });
           }
         });
@@ -202,9 +201,8 @@ function createIslandRockMeshData(site) {
 }
 
 // 다리 입구마다 난간 원에서 비울 각도 구간 [low, high].
-// 다리 양쪽 난간 선(다리 중심선에서 ±railOffset)이 난간 원과 처음 만나는 점의 각도로 정한다.
-// → 다리 난간이 곧게 들어와 섬 난간의 끝 기둥에서 그대로 이어진다(비스듬히 들어오는 다리도).
-// 난간 선이 원과 만나지 않으면 예전처럼 입구 각도 ± asin(반폭 / 반지름).
+// 다리 양쪽 난간 선(중심선에서 ±railOffset)이 난간 원과 처음 만나는 점의 각도로 정한다.
+// 난간 선이 원과 만나지 않으면 입구 각도 ± asin(반폭 / 반지름)을 쓴다.
 function islandEntranceGap(site, entrance, railRadius) {
   const s = PAVILION_SETTINGS;
   const [cx, cz] = site.center;
@@ -221,7 +219,7 @@ function islandEntranceGap(site, entrance, railRadius) {
   const u = [(ex - ix) / length, (ez - iz) / length];   // 섬 안쪽으로 향하는 다리 방향
   const n = [-u[1], u[0]];
   const hits = [1, -1].map((side) => {
-    // P(t) = E + n·(±railOffset) + u·t,  |P(t) − C| = R 의 작은 근 (밖에서 들어올 때 처음 만나는 점)
+    // P(t) = E + n·(±railOffset) + u·t,  |P(t) - C| = R의 작은 근 (밖에서 들어올 때 처음 만나는 점)
     const w = [ex + n[0] * side * s.bridgeHalfWidth - cx, ez + n[1] * side * s.bridgeHalfWidth - cz];
     const b = w[0] * u[0] + w[1] * u[1];
     const disc = b * b - (w[0] * w[0] + w[1] * w[1] - railRadius * railRadius);
@@ -240,7 +238,7 @@ function islandEntranceGap(site, entrance, railRadius) {
 // 반환: { frame, handrail, lantern, roof } 재질별 Mesh 데이터 조각 목록
 function createIslandRailMeshData(site) {
   const s = PAVILION_SETTINGS;
-  // spill: 등갓 아래 바닥 빛. 안쪽 끝에서 0으로 사라지는 텍스처(bridge.js 'spill')를 써서 섬 가운데 쪽에 경계가 안 생긴다.
+  // spill: 등갓 아래 바닥 빛 (bridge.js 'spill' 텍스처, 안쪽 끝에서 0으로 사라짐)
   const parts = { ...createBridgeRailParts(), spill: createBridgeBuilder() };
   const [cx, cz] = site.center;
   const railRadius = site.radius - s.railInset;
@@ -290,8 +288,8 @@ function createIslandRailMeshData(site) {
     appendBridgeGlowStrip(parts.spill, ringAt(railRadius - poolWidth + s.railInset), ringAt(site.radius - 0.03),
       angles.map(() => s.platformTop), closed);
   });
-  // 다리 난간 끝 기둥이 이 기둥들 옆에 또 서지 않도록 위치를 site 에 남겨 둔다 (map.js → createBridgeMeshData fixedPosts)
-  // 입구 양옆 끝 기둥은 snapRadius 를 주어 다리 난간 끝이 조금 떨어져 있어도 이 기둥으로 이어지게 한다.
+  // 다리 난간 끝 기둥이 이 기둥 옆에 겹쳐 서지 않게 위치를 site에 남긴다 (createBridgeMeshData의 fixedPosts로 전달).
+  // 입구 양옆 끝 기둥은 snapRadius를 주어 다리 난간 끝이 조금 떨어져 있어도 이 기둥으로 이어지게 한다.
   const isEntranceEnd = (p) => entranceEnds.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-6);
   site.railPosts = parts.posts.map(({ p, y }) => (isEntranceEnd(p) ? { p, y, snapRadius: 1.6 } : { p, y }));
   return finishBridgeParts(parts);
@@ -318,7 +316,7 @@ function outwardEdgeNormal(a, b, center) {
   return [nx, nz, length];
 }
 
-// footprint 를 bottom~top 으로 세운 각기둥(윗면 포함).
+// footprint를 bottom~top으로 세운 각기둥 (윗면 포함)
 function appendPrism(builder, footprint, bottom, top, uvScale) {
   const topBase = builder.positions.length / 3;
   footprint.forEach(([x, z]) => {
@@ -423,7 +421,7 @@ function createPavilionMeshData(site) {
   };
 }
 
-// 모임지붕: 처마 → 중간 → 꼭대기 세 단의 고리를 이어, 모서리(추녀)를 들어 올린다.
+// 모임지붕: 처마·중간·꼭대기 세 단의 고리를 잇고, 모서리(추녀)를 들어 올린다.
 // 고리마다 꼭짓점과 변 중점을 두어 변 가운데가 처지고 끝이 들린 곡선처럼 보이게 한다.
 function createPavilionRoofMeshData(footprint, center, wallTop) {
   const builder = createPavilionBuilder();
@@ -483,8 +481,7 @@ function createPavilionRoofMeshData(footprint, center, wallTop) {
     builder.indices.push(base, base + 1, base + 2);
   }
 
-  // 윗면만 들고, 아랫선은 벽 상단과 겹치게 내려 지붕이 떠 보이지 않게 한다.
-  // 윗면과 밑면 사이는 아래의 처마 앞면으로 막아 하나의 지붕으로 연결한다.
+  // 처마 밑면은 벽 상단과 겹치게 내려 지붕이 떠 보이지 않게 한다.
   const eave = rings[0];
   const underY = wallTop - 0.07;
   const underside = eave.map(([x, , z]) => [x, underY, z]);

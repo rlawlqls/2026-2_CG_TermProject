@@ -3,26 +3,22 @@
 // ============================================================================
 // 수상 다리 (상판 + 난간 + 하부 구조)
 // OSM 수상 경로들을 하나의 그래프로 묶어 처리한다.
-//   - 꺾이는 곳: 양쪽 테두리를 miter 로 이어 상판과 난간이 끊김 없이 같은 선을 따라간다.
+//   - 꺾이는 곳: 양쪽 테두리를 miter 로 이어 상판과 난간이 같은 선을 따라간다.
 //   - 세 갈래 이상 교차점: 각 갈래를 조금 잘라내고, 갈래 사이를 상판 다각형과 난간으로 막는다.
-//     → 통로는 갈래 방향으로만 열리고, 갈래 사이 구멍은 없다.
 //   - 끝점:
-//       · 육지 쪽 끝 → 물가선(호수 외곽선)을 landOverlap 만큼 지나 둑 위에서 끝낸다(cutBridgesAtShore).
-//         끝에서 땅 높이, 다리 안쪽으로 rampLength 동안 올라간다. 둑 위 구간 아래는 돌 받침(교대)으로 막는다.
-//         다리 끝 뒤에 남은 육지 구간은 map.js 가 일반 산책로로 그린다.
-//       · 정자 섬·도서관 대지 입구 → 대지 윗면과 같은 높이에서 열어 두고, 상판을 대지 안쪽으로 조금 밀어 넣는다.
-//       · 물 위에서 끝나는 진짜 막다른 끝 → 난간으로 막는다.
-// 상판은 수면(y=0.02)보다 약 0.9 높게 띄우고, 아래에 장선(stringer)·멍에·말뚝을 둔다.
-// 난간 (참고 사진: 수변 데크 산책로 난간)
-//   기둥(위에 사각 등갓) + 아래 가로대 + 위 가로대 + 넓적한 나무 손잡이 + 촘촘한 세로살
-// 재질별로 Mesh 를 나누고(상판·골조·손잡이·등갓 유리·등갓 지붕),
-// 한 Mesh 의 정점이 Uint16 범위를 넘지 않도록 여러 조각(chunk)으로 나눈다.
+//       · 육지 쪽 끝: 물가선을 landOverlap 만큼 지나 둑 위에서 끝낸다(cutBridgesAtShore).
+//         끝에서 rampLength 동안 경사로로 땅 높이까지 내려오고, 둑 위 구간 아래는 돌 받침(교대)으로 막는다.
+//       · 정자 섬·도서관 대지 입구: 대지 윗면 높이에서 열어 두고, 상판을 대지 안쪽으로 조금 밀어 넣는다.
+//       · 물 위에서 끝나는 막다른 끝: 난간으로 막는다.
+// 상판은 수면(y=0.02)보다 약 0.9 높고, 아래에 장선(stringer)·멍에·말뚝을 둔다.
+// 난간: 기둥(위에 사각 등갓) + 아래·위 가로대 + 넓적한 나무 손잡이 + 촘촘한 세로살
+// 재질별로 Mesh 를 나누고, 한 Mesh 의 정점 수가 Uint16 범위를 넘지 않도록 여러 조각(chunk)으로 나눈다.
 // ============================================================================
 
 const BRIDGE_SETTINGS = {
   halfWidth: 1.45,       // 상판 반폭
   railOffset: 1.3,       // 난간 중심선 (상판 테두리 바로 안쪽)
-  deckTop: 0.92,         // 상판 윗면. 수면(0.02)보다 0.9 높다
+  deckTop: 0.92,         // 상판 윗면 (수면 0.02 + 0.9)
   deckThickness: 0.14,
   // 하부 구조
   stringerInset: 0.35,   // 장선 중심이 상판 테두리에서 안쪽으로 들어온 거리
@@ -34,7 +30,7 @@ const BRIDGE_SETTINGS = {
   pileEvery: 2,          // 난간 기둥 몇 칸마다 말뚝 한 쌍
   // 난간 (높이는 모두 그 자리 상판 윗면 기준)
   postSpacing: 1.7,
-  postMergeRadius: 0.6,  // 이 거리 안에 몰린 기둥(갈래 끝·입구)은 하나로 합친다
+  postMergeRadius: 0.6,  // 이 거리 안에 몰린 기둥(갈래 끝·입구)은 하나로 합침
   postHalf: 0.075,
   postHeight: 1.12,
   bottomRailY: 0.12,
@@ -45,49 +41,47 @@ const BRIDGE_SETTINGS = {
   handrailHalfHeight: 0.035,
   balusterSpacing: 0.2,
   balusterHalf: 0.022,
-  // 기둥 위 사각 등갓 (빛은 나중에 lantern Mesh 에 입힌다)
+  // 기둥 위 사각 등갓 (발광은 lantern Mesh 에 적용)
   lanternHalf: 0.11,
   lanternHeight: 0.1,
   lanternRoofHalf: 0.15,
   lanternRoofSlab: 0.035,
   lanternRoofPeak: 0.07,
-  // 등갓 빛 (밤에 lighting.lampEmissive 만큼 켜짐 — 가로등과 같이 켜지고 꺼진다)
+  // 등갓 빛 (밤에 lighting.lampEmissive 만큼 켜짐, 가로등과 같이 켜지고 꺼짐)
   lightColor: [1.0, 0.76, 0.42],   // 따뜻한 금빛 (sRGB)
   lanternGlow: 1.0,      // 등갓 유리 발광 세기
-  handrailGlow: 0.1,     // 멀리서도 난간이 빛을 받은 듯 보이게 하는 은은한 밝기 (emissive 비율). 가까이는 점광원이 비춤
+  handrailGlow: 0.1,     // 난간이 등갓 빛을 받은 듯 보이게 하는 은은한 emissive 비율
   frameGlow: 0.03,
-  // 점광원: 카메라에서 가까운 등(등갓·발밑 조명) maxPointLights 개가 실제로 주변을 비춘다 (Phong, shaders.js bridgeLighting)
-  maxPointLights: 48,    // shaders.js MAX_BRIDGE_LIGHTS 와 같게
+  // 점광원: 카메라에서 가까운 등(등갓·발밑 조명) maxPointLights 개가 Phong 으로 주변을 비춘다 (shaders.js bridgeLighting)
+  maxPointLights: 48,    // shaders.js MAX_BRIDGE_LIGHTS 와 같은 값
   pointIntensity: 1.15,  // 세기 × lampEmissive
-  pointRadius: 0.7,      // 이 거리에서 빛이 절반 (작은 등이라 가로등 7.0 보다 훨씬 짧게)
+  pointRadius: 0.7,      // 이 거리에서 빛이 절반, 감쇠 1/(1+(d/r)²) (작은 등이라 가로등보다 짧음)
   pointRange: 4.5,       // 이 거리 밖은 0
-  // 점광원 고르기 (getBridgeLights): 카메라 앞 방향에서 벗어난 등은 거리를 늘려 보고(pointAngleWeight),
-  // 고른 등 중 끝 순위 쪽은 세기를 서서히 줄여(selectionFade) 목록에서 빠지는 순간 이미 0 이 되게 한다.
-  pointAngleWeight: 1.0, // 옆 등은 거리 × 2, 뒤 등은 × 3 (뒤쪽 등도 가까우면 보이는 상판을 비춤)
+  // 점광원 고르기 (getBridgeLights): 카메라 정면에서 벗어난 등은 더 멀리 있는 것으로 보고,
+  // 끝 순위 등은 세기를 서서히 줄여 목록에서 빠질 때 이미 0 이 되게 한다.
+  pointAngleWeight: 1.0, // 옆 등은 거리 ×2, 뒤 등은 ×3 으로 계산
   selectionFade: 0.8,    // 기준 거리의 80% 부터 줄이기 시작해 기준 거리(첫 탈락 등)에서 0
   footLightScale: 0.4,   // 발밑 조명 세기 (등갓 = 1)
-  // 수면에 비친 등갓 (water.js) — 반사 광선으로 계산해 등갓 641개가 늘 모두 비친다 (staticLights.js)
-  //   등갓 지도: 등갓 높이의 수평면에 등갓마다 작은 빛 점을 그려 둔 텍스처. 수면 점에서 반사 광선을 쏘아
-  //     그 높이에서 닿는 곳을 읽으면, 거기에 등갓이 있을 때만 밝다 = 등갓이 물에 비친 모습.
-  //   상판 마스크: 반사 광선이 상판 높이에서 상판 위를 지나면(= 상판에 막힘) 등갓·하늘 대신 다리 밑면이 비친다.
-  //   발밑 조명은 상판 위·난간 안쪽이라 물에 비치지 않으므로 등갓 지도에 넣지 않는다.
+  // 수면에 비친 등갓 (water.js, staticLights.js): 반사 광선으로 계산해 모든 등갓이 비친다.
+  //   등갓 지도: 등갓 높이의 수평면에 빛 점을 그린 텍스처. 반사 광선이 그 높이에 닿는 곳을 읽는다.
+  //   상판 마스크: 반사 광선이 상판 위를 지나면 상판에 막힌 것이므로 다리 밑면이 비친다.
   waterLightSpecular: 2.0,   // 물에 비친 등갓 밝기 (등갓 지도 값 1 일 때)
-  waterMapSize: 2048,        // 등갓 지도·상판 마스크 한 변 텍셀 수 (약 0.1 unit/텍셀). 2의 거듭제곱이어야 mipmap 사용 가능
+  waterMapSize: 2048,        // 등갓 지도·상판 마스크 한 변 텍셀 수 (약 0.1 unit/텍셀, mipmap 용 2의 거듭제곱)
   lampReflectCore: 0.12,     // 등갓 빛 점 반지름 (가우스 σ, 등갓 유리 반폭 0.11 정도)
   lampReflectHalo: 0.4,      // 빛 점 둘레 번짐 반지름 (σ)
   lampReflectHaloStrength: 0.12,
   lampReflectStreak: 0.8,    // 빛 기둥 길이: 등갓 아래로 이 높이만큼 더 읽음 (화면에서 세로로 늘어남)
-  railTopAboveDeck: 1.0,     // 반사 광선이 이 높이(상판 위)에서 상판 위를 지나면 난간을 통과한 것 (하늘 반사 일부 가림)
-  // 가산 혼합 빛 판(상판·섬 바닥·발밑)은 점광원이 비추는 가까운 곳에서는 사라지고 먼 곳에서만 보인다 (거리 LOD)
+  railTopAboveDeck: 1.0,     // 난간 높이: 반사 광선이 이 높이에서 상판 위를 지나면 하늘 반사를 일부 가림
+  // 가산 혼합 빛 판(상판·섬 바닥·발밑)은 가까이서는 사라지고 먼 곳에서만 보인다 (가까이는 점광원이 비춤)
   decalFadeNear: 10,
   decalFadeFar: 18,
   poolStrength: 0.65,    // 상판 위 빛 (난간 쪽이 진하고 가운데로 갈수록 옅게, 다리 전체에 이어짐)
   poolInner: 0.0,        // 빛 웅덩이: 다리 중심선에서 이 거리 ~ poolOuter 까지
   poolOuter: 1.42,
   poolLift: 0.012,       // 상판 위로 띄우는 높이 (z-fighting 방지)
-  haloSize: 0.45,        // 등갓 둘레 빛 번짐(halo) 반지름 — 눈·카메라에 생기는 번짐이라 작고 옅게
+  haloSize: 0.45,        // 등갓 둘레 빛 번짐(halo) 반지름
   haloStrength: 0.45,
-  // 발밑 조명: 기둥 몇 개마다 기둥 안쪽 아래에 작은 등 + 상판 위 작은 빛 (참고 사진: 데크 난간 하단 조명)
+  // 발밑 조명: 기둥 몇 개마다 기둥 안쪽 아래에 작은 등 + 상판 위 작은 빛
   footEvery: 2,          // 기둥 2개마다 하나
   footHeight: 0.26,      // 상판 위 등 중심 높이 (아래 가로대 바로 위)
   footHalfAlong: 0.07,   // 등 크기 (반폭)
@@ -110,7 +104,7 @@ const BRIDGE_SETTINGS = {
 
 const BRIDGE_MAX_CHUNK_VERTICES = 60000;
 
-// ---- Mesh 조각 builder -------------------------------------------------------
+// ---- Mesh 조각 builder ----
 
 function createBridgeBuilder() {
   return { chunks: [] };
@@ -236,26 +230,24 @@ function appendBridgePyramid(builder, [x, z], y0, half, peak, dir) {
   });
 }
 
-// ---- 난간 ------------------------------------------------------------------
+// ---- 난간 ----
 
-// 난간은 바로 만들지 않고 기둥·칸을 먼저 모은 뒤(finishBridgeParts 에서) 한꺼번에 만든다.
-// 교차점 안쪽 모서리, 다리–정자 입구처럼 서로 다른 갈래의 끝 기둥이 몇십 cm 안에 몰리면
-// 등갓이 2~3개 겹쳐 보이므로, 가까운 기둥들을 하나로 합치고 그 기둥에 닿던 칸 끝도 옮긴다.
+// 난간은 기둥·칸을 먼저 모은 뒤 finishBridgeParts 에서 한꺼번에 만든다.
+// 교차점·정자 입구처럼 끝 기둥이 몰린 곳은 기둥을 하나로 합쳐 등갓이 겹쳐 보이지 않게 한다.
 function appendBridgePost(parts, point, y, dir) {
   parts.posts.push({ p: point, y, dir });
 }
 
-// 기둥 사이 한 칸. a, b 는 (x, z) — 반드시 appendBridgePost 로 등록한 기둥 위치여야 합쳐질 때 같이 옮겨진다.
+// 기둥 사이 한 칸. a, b 는 appendBridgePost 로 등록한 기둥 위치 (x, z) 여야 기둥이 합쳐질 때 같이 옮겨진다.
 function appendBridgeRailSpan(parts, a, b, ya, yb) {
   parts.spans.push({ a, b, ya, yb });
 }
 
 const bridgePostKey = (p, y) => `${bridgeJointKey(p[0], p[1])},${y.toFixed(3)}`;
 
-// 모은 기둥을 묶는다. 묶음의 첫 기둥에서 postMergeRadius 안, 높이 차 0.3 미만이면 같은 묶음
-// (첫 기둥 기준이라 짧은 간격의 기둥이 줄줄이 이어 붙지 않는다).
-// 묶음 위치 = 평균. 단 fixedPosts(다른 Mesh 에 이미 있는 기둥, 예: 정자 난간 끝) 근처면 그 자리로 붙이고 새로 세우지 않는다.
-// 칸 양 끝을 묶음 위치로 옮기고, 같은 묶음 안에서 끝나는(길이 0이 된) 칸은 버린다.
+// 모은 기둥을 묶는다: 묶음의 첫 기둥에서 postMergeRadius 안, 높이 차 0.3 미만이면 같은 묶음이다.
+// 묶음 위치는 평균이고, fixedPosts(예: 정자 난간 끝) 근처면 그 자리에 붙이고 새로 세우지 않는다.
+// 칸 양 끝을 묶음 위치로 옮기고, 길이가 0이 된 칸은 버린다.
 function buildBridgeRails(parts, fixedPosts = []) {
   const s = BRIDGE_SETTINGS;
   const near = (a, ay, b, by) =>
@@ -348,7 +340,7 @@ function appendBridgeFootLight(parts, point, inward, along, y) {
 }
 
 // 등갓 빛 번짐: 등갓 중심을 지나는 서로 수직인 판 3장(세로 2장 + 가로 1장)에 둥근 빛 텍스처를 붙인다.
-// 카메라를 향해 매 프레임 돌리는 대신(정점 셰이더 수정 필요) 판 3장을 겹쳐 어느 방향에서 봐도 둥글게 보이게 한다.
+// 판 3장을 겹쳐 어느 방향에서 봐도 둥글게 보이게 한다.
 function appendBridgeHalo(builder, [x, y, z], r) {
   const uv = BRIDGE_QUAD_UV;
   pushBridgePolygon(builder, [[x - r, y - r, z], [x + r, y - r, z], [x + r, y + r, z], [x - r, y + r, z]], [0, 0, 1], uv);
@@ -394,7 +386,7 @@ function appendBridgeRailRun(parts, a, b, y) {
   }
 }
 
-// ---- 등갓 빛 웅덩이 ------------------------------------------------------------
+// ---- 등갓 빛 웅덩이 ----
 
 // 기둥이 선 점열을 따라 바닥 위에 빛 웅덩이 판을 깐다. (다리 상판, 정자 섬 바닥 공용)
 // inner[i], outer[i]: 점 i 의 안쪽·난간 쪽 (x, z), ys[i]: 그 자리 바닥 높이.
@@ -419,7 +411,7 @@ function appendBridgeGlowStrip(builder, inner, outer, ys, closed, lift = BRIDGE_
   }
 }
 
-// ---- 상판 ------------------------------------------------------------------
+// ---- 상판 ----
 
 // 상판 옆면(두께) 사각형. a → b, normal 은 바깥쪽 수평 방향. u 는 널 한 장 폭만 쓴다.
 function appendBridgeFascia(builder, a, b, ya, yb, normal) {
@@ -488,7 +480,7 @@ function createBridgePlankCanvas() {
   return canvas;
 }
 
-// ---- 경로 도우미 -------------------------------------------------------------
+// ---- 경로 도우미 ----
 
 function bridgeJointKey(x, z) {
   return `${x.toFixed(3)},${z.toFixed(3)}`;
@@ -522,7 +514,7 @@ function bridgeMiters(points, closed) {
   });
 }
 
-// 긴 구간을 maxStep 이하로 고르게 나눈다 → 나눈 점마다 난간 기둥이 선다.
+// 긴 구간을 maxStep 이하로 고르게 나눈다. 나눈 점마다 난간 기둥이 선다.
 function resampleBridgeLine(points, closed, maxStep) {
   const result = [];
   const count = closed ? points.length : points.length - 1;
@@ -539,13 +531,10 @@ function resampleBridgeLine(points, closed, maxStep) {
 }
 
 // 다리 끝을 물가 둑 위에 얹는다.
-// 육지 쪽 다리 끝(다른 다리와 이어지지 않은 끝 중 육지 산책로에 닿거나 호수 밖에 있는 끝)마다
-// 물에서 육지 쪽으로 걸어가는 안내선(guide)을 만든다:
-//   호수 안 첫 다리 점 → (호수 밖 다리 점들) → 다리 끝 node → 그 node 에서 이어지는 육지 산책로
-// 안내선이 호수 외곽선을 넘는 점(물가선 S)에서 landOverlap 만큼 더 육지로 들어간 점 L 에서 다리를 끝낸다.
-// → 다리 끝이 물 위가 아니라 잔디·산책로 위에 놓이고, 물가선에는 돌 받침(교대)이 선다.
-//   - L 이 다리 자체의 육지 구간 안이면, L 부터 node 까지 남은 부분은 landTails 로 돌려주어 산책로로 그린다.
-//   - L 이 육지 산책로 위면 산책로는 이미 있으므로 따로 돌려줄 것이 없다 (상판이 산책로를 덮는다).
+// 육지 쪽 다리 끝(육지 산책로에 닿거나 호수 밖에 있는 끝)마다 물에서 육지 쪽으로 가는 안내선(guide)을 만든다:
+//   호수 안 첫 다리 점 → (호수 밖 다리 점들) → 다리 끝 node → 이어지는 육지 산책로
+// 안내선이 호수 외곽선을 넘는 점(물가선 S)에서 landOverlap 만큼 더 들어간 점 L 에서 다리를 끝낸다.
+// L 이 다리 자체의 육지 구간 안이면 L 부터 node 까지 남은 부분은 landTails 로 돌려주어 산책로로 그린다.
 // options: { lakeRing, landPolylines, openEnds }
 // 반환: { polylines: 고친 다리 선들, landfalls: 다리 끝 L [[x, z], ...], landTails: [[[x, z], ...], ...] }
 function cutBridgesAtShore(polylines, options = {}) {
@@ -602,7 +591,7 @@ function cutBridgesAtShore(polylines, options = {}) {
   const fixStart = (points) => {
     if (points.length < 2 || !isLandEnd(points[0])) return points;
     const k = points.findIndex(inside);
-    if (k < 0) return points;   // 전부 호수 밖: 물 위 구간이 없는 선은 그대로 둔다
+    if (k < 0) return points;   // 전부 호수 밖: 물 위 구간이 없는 선은 그대로 둠
     const node = points[0];
     const outLength = Math.hypot(node[0] - points[1][0], node[1] - points[1][1]) || 1;
     const outDir = [(node[0] - points[1][0]) / outLength, (node[1] - points[1][1]) / outLength];
@@ -635,7 +624,7 @@ function cutBridgesAtShore(polylines, options = {}) {
       from = to;
       segment += 1;
     }
-    if (segment + 1 >= guide.length) passed.pop();   // 안내선 끝까지 간 경우 끝점은 end 로만 쓴다
+    if (segment + 1 >= guide.length) passed.pop();   // 안내선 끝까지 간 경우 끝점은 end 로만 사용
     landfalls.push(end);
     // L 이 다리 자체의 육지 구간 안이면 L → node 를 산책로로
     if (segment < nodeIndex && landKeys.has(bridgeJointKey(node[0], node[1]))) {
@@ -706,13 +695,13 @@ function buildBridgeGraph(polylines) {
   return { nodes, chains };
 }
 
-// ---- 전체 다리 ---------------------------------------------------------------
+// ---- 전체 다리 ----
 
-// polylines 는 cutBridgesAtShore 로 물가선에서 자른 다리 선.
-// options.openEnds: [[x, z], ...] 섬·대지 입구 — 대지 높이에서 열어 둔다.
-// options.landfalls: [[x, z], ...] 둑 위 다리 끝 (cutBridgesAtShore 결과) — 여기서 땅 높이로 내려와 열어 둔다.
-// options.lakeRing: 호수 외곽 — 경사로 중 호수 밖(둑 위) 구간 아래에 돌 받침을 세운다.
-// options.fixedPosts: [{ p, y, snapRadius? }, ...] 정자 난간 기둥 — 근처 다리 끝 기둥을 이 자리로 붙인다.
+// polylines: cutBridgesAtShore 로 물가선에서 자른 다리 선
+// options.openEnds: [[x, z], ...] 섬·대지 입구. 대지 높이에서 열어 둔다.
+// options.landfalls: [[x, z], ...] 둑 위 다리 끝 (cutBridgesAtShore 결과). 땅 높이로 내려와 열어 둔다.
+// options.lakeRing: 호수 외곽. 경사로 중 호수 밖(둑 위) 구간 아래에 돌 받침을 세운다.
+// options.fixedPosts: [{ p, y, snapRadius? }, ...] 정자 난간 기둥. 근처 다리 끝 기둥을 이 자리로 붙인다.
 function createBridgeMeshData(polylines, options = {}) {
   const s = BRIDGE_SETTINGS;
   const parts = {
@@ -878,8 +867,7 @@ function createBridgeMeshData(polylines, options = {}) {
         appendBridgeColumn(parts.frame, p, s.pileBottom, capBottom, s.pileHalf, flatDir));
     }
 
-    // 등갓 빛 웅덩이: 양쪽 난간 기둥(점 i)마다 상판 위에 깐다 (appendBridgeGlowStrip). 먼 곳용 — 가까이는 점광원.
-    // 물에 비친 등갓은 반사 광선으로 따로 계산한다 (staticLights.js, water.js).
+    // 등갓 빛 웅덩이: 양쪽 난간을 따라 상판 위에 깐다 (먼 곳용, 가까이는 점광원이 비춤)
     [1, -1].forEach((side) => {
       appendBridgeGlowStrip(parts.glow, at(side * s.poolInner), at(side * s.poolOuter), ys, closed);
     });
@@ -920,7 +908,7 @@ function createBridgeMeshData(polylines, options = {}) {
     const fanUv = fan.map(([x, z]) => [x / (s.halfWidth * 2), z / s.plankRepeat]);
     pushBridgePolygon(parts.deck, fan.map(([x, z]) => [x, s.deckTop, z]), [0, 1, 0], fanUv);
     pushBridgePolygon(parts.deck, fan.map(([x, z]) => [x, s.deckTop - s.deckThickness, z]), [0, -1, 0], fanUv);
-    // 교차점 상판에도 빛이 끊기지 않게: 'pool' 텍스처에서 갈래 끝(기둥 사이, 가운데 쪽)과 비슷한 밝기의 한 점을 고르게 쓴다
+    // 교차점 상판 빛: 'pool' 텍스처에서 갈래 끝과 비슷한 밝기의 한 점(0.6, 0)을 전체에 씀
     pushBridgePolygon(parts.glow, fan.map(([x, z]) => [x, s.deckTop + s.poolLift, z]), [0, 1, 0], fan.map(() => [0.6, 0]));
     ends.forEach((end, i) => {
       const next = ends[(i + 1) % ends.length];
@@ -935,7 +923,7 @@ function createBridgeMeshData(polylines, options = {}) {
   return finishBridgeParts(parts, options.fixedPosts || []);
 }
 
-// ---- GPU 업로드 · 그리기 --------------------------------------------------------
+// ---- GPU 업로드 · 그리기 ----
 
 const BRIDGE_MATERIALS = {
   deck: { baseColor: [1, 1, 1], specular: 0.08, shininess: 12 },             // 널 텍스처 색 그대로
@@ -955,11 +943,11 @@ function uploadBridgeParts(renderer, meshData) {
 
 // 가산 혼합 빛 텍스처 (흰색, 모양은 알파). kind:
 //   'pool'  상판 위 빛: 난간 쪽(u=1) 1 → 가운데(u=0) 0.3, 기둥(v=0.5) 1 → 기둥 사이(v=0, 1) 0.55
-//           → 기둥 사이에도 빛이 끊기지 않고, 양쪽 판이 가운데서 만나 0.6 정도로 이어진다.
+//           양쪽 판이 가운데서 더해져 0.6 정도로 이어진다.
 //   'spill' 정자 섬 바닥 빛: 섬 가장자리(u=1) 1 → 안쪽(u=0) 0 (제곱으로 빠르게), 기둥 앞이 더 밝게
 //   'foot'  발밑 조명 빛: (u=1, v=0.5)에서 1 → 판 가장자리 0 (둥글게)
 //   'halo'  등갓 빛 번짐: 판 가운데 1 → 둘레 0 (둥근 모양)
-// v 방향 혹(bump) = 0.5 + 0.5·cos(2π(v − 0.5)) : 기둥(v=0.5)에서 1, 판 끝(v=0, 1)에서 0.
+// v 방향 혹(bump) = 0.5 + 0.5·cos(2π(v - 0.5)) : 기둥(v=0.5)에서 1, 판 끝(v=0, 1)에서 0.
 function smoothBridge(e0, e1, t) {
   const k = Math.min(1, Math.max(0, (t - e0) / (e1 - e0)));
   return k * k * (3 - 2 * k);
@@ -1060,7 +1048,7 @@ function drawBridgeLights(renderer, groups) {
   });
 }
 
-// ---- 점광원 (등갓·발밑 조명) ------------------------------------------------------
+// ---- 점광원 (등갓·발밑 조명) ----
 
 // 다리·정자 섬 난간 Mesh 묶음 목록 (main.js, water.js 공용)
 function getBridgeLightGroups(map) {
@@ -1081,16 +1069,13 @@ function collectBridgeLights(groups) {
   return bridgeAllLights;
 }
 
-// 상판 Phong 점광원으로 쓸 등을 셰이더 배열 크기(max)만큼 고른다. (수면 반사는 등갓 지도로 641개 모두 — water.js)
-// 카메라를 움직여도 등이 갑자기 켜지거나 꺼지지 않게 하는 두 가지:
-//   1) 고르는 기준이 카메라 위치·방향에 따라 "연속적으로" 바뀌는 값이어야 한다.
-//      점수 = 거리 × (1 + pointAngleWeight × (1 − cosθ))   θ: 카메라 앞 방향과 등 방향 사이 각
-//      → 정면 등은 거리 그대로, 옆·뒤로 갈수록 멀게 본다 (화면 밖 등은 보이는 곳에 영향이 적음).
-//      예전처럼 "화면 안이면 먼저"로 나누면 등이 화면 테두리를 넘는 순간 순위가 뚝 바뀌었다.
-//   2) 목록 끝에서 세기를 0 으로 줄여 둔다. 기준 거리 cut = 첫 탈락 등(max+1 번째)의 점수.
-//      세기 배율 × (1 − smoothstep(selectionFade × cut, cut, 점수)) → 목록에서 빠지는 등은 이미 세기 0.
-//      k 번째로 작은 점수는 카메라가 움직일 때 연속적으로 변하므로 세기도 연속적으로 변한다.
-// 반환 positions: [x, y, z, 세기 배율] × count. 낮(lampEmissive = 0)에는 count 0 → 셰이더가 반복 없이 건너뛴다.
+// 상판 Phong 점광원으로 쓸 등을 셰이더 배열 크기(max)만큼 고른다. (수면 반사는 water.js 의 등갓 지도로 처리)
+// 카메라를 움직여도 등이 갑자기 켜지거나 꺼지지 않게 한다.
+//   1) 점수 = 거리 × (1 + pointAngleWeight × (1 - cosθ)), θ: 카메라 앞 방향과 등 방향 사이 각
+//      정면 등은 거리 그대로, 옆·뒤 등은 더 멀게 본다. 점수는 카메라를 움직이면 연속적으로 변한다.
+//   2) cut = 첫 탈락 등(max+1 번째)의 점수, 세기 = 세기 배율 × (1 - smoothstep(selectionFade × cut, cut, 점수))
+//      목록에서 빠지는 등은 이미 세기가 0 이다.
+// 반환 positions: [x, y, z, 세기 배율] × count. 낮(lampEmissive = 0)에는 count 0 이라 셰이더 반복을 건너뛴다.
 function getBridgeLights(groups, lighting, camera, max = BRIDGE_SETTINGS.maxPointLights) {
   const eye = camera.eye;
   const s = BRIDGE_SETTINGS;
@@ -1099,7 +1084,7 @@ function getBridgeLights(groups, lighting, camera, max = BRIDGE_SETTINGS.maxPoin
   const total = all.length / 4;
   if (intensity <= 0.001 || total === 0) return { positions: new Float32Array(0), count: 0, intensity: 0 };
   const order = Array.from({ length: total }, (_, i) => i);
-  // view 행렬(column-major)의 셋째 행 = 카메라 z 축(world). 카메라는 −z 를 보므로 앞 방향은 그 반대
+  // view 행렬(column-major)의 셋째 행 = 카메라 z 축(world). 카메라는 -z 를 보므로 앞 방향은 그 반대
   const v = camera.view;
   const forward = [-v[2], -v[6], -v[10]];
   const scores = new Float64Array(total);
@@ -1123,11 +1108,11 @@ function getBridgeLights(groups, lighting, camera, max = BRIDGE_SETTINGS.maxPoin
   return { positions, count, color: s.lightColor, intensity, radius: s.pointRadius, range: s.pointRange };
 }
 
-// ---- 수면 반사용 (C) ----------------------------------------------------------------
-// 물에 비친 등갓·다리 밑면은 반사 광선 + 지도로 계산한다 (staticLights.js createStaticLightWaterMaps, water.js).
+// ---- 수면 반사용 ----
+// 물에 비친 등갓·다리 밑면은 반사 광선과 지도로 계산한다 (staticLights.js, water.js).
 // 여기서는 지도에 쓸 상판 윗면 모양만 모은다.
 
-// 상판 윗면 삼각형만 [x, y, z] × 3 씩 모은다 (법선이 위를 향한 면 — 경사로도 포함되도록 y 도 보관).
+// 상판 윗면(법선이 위를 향한 면) 삼각형만 [x, y, z] × 3 씩 모은다. 경사로도 있어 y 도 보관한다.
 function collectBridgeDeckFootprint(deckChunks) {
   const out = [];
   (deckChunks || []).forEach(({ positions: p, normals: n, indices }) => {

@@ -2,12 +2,12 @@
 
 // ============================================================================
 // 드론 모델링 / 이동 (담당: B)
-// 계약: initDrone(renderer) → drone
-//       updateDrone(drone, keys, dt, bounds, cameraMode = 'overview')
-//       drawDrone(renderer, drone)
-// DroneState: position [x,y,z], velocity [x,y,z], yaw (radians),
-//             yawVelocity (radians/second), pitch/roll (radians),
-//             hoverOffset (visual only), rotorAngle/rotorSpeed
+// 주요 함수: initDrone(renderer)
+//            updateDrone(drone, keys, dt, bounds, cameraMode = 'overview')
+//            drawDrone(renderer, drone)
+// DroneState: position [x,y,z], velocity [x,y,z], yaw (라디안),
+//             yawVelocity (rad/s), pitch/roll (라디안),
+//             hoverOffset (모델 표시용), rotorAngle/rotorSpeed
 //
 // 계층 구조 (M_child = M_parent × M_local):
 //   Drone Root (위치, yaw)
@@ -23,12 +23,12 @@ const DRONE_START = { position: [0, 12, 30], yaw: 0 };
 const DRONE_MOVE_SPEED = 12;
 const DRONE_CLIMB_SPEED = 8;
 const DRONE_TURN_SPEED = 1.28;
-// 원래 최대 속도(15, 10, 1.6) 대비 30% 감소. 시점 1·2는 기존 20% 감소를 유지합니다.
+// 1인칭 시점(3번)에서 쓰는 최대 속도 (이동, 상승·하강, 회전)
 const DRONE_FIRST_PERSON_SPEEDS = Object.freeze({move:10.5,climb:7,turn:1.12});
-// 초당 반응 강도. 값이 클수록 목표 속도에 빨리 도달합니다.
+// 초당 반응 강도. 값이 클수록 목표 속도에 빨리 도달한다.
 const DRONE_ACCEL_RESPONSE = 6;
 const DRONE_DECEL_RESPONSE = 9; // 상승·하강 키를 놓았을 때
-const DRONE_INERTIA_RESPONSE = 9; // 수평 이동 키를 놓았을 때. 낮출수록 더 멀리 미끄러집니다.
+const DRONE_INERTIA_RESPONSE = 9; // 수평 이동 키를 놓았을 때. 낮을수록 더 멀리 미끄러짐
 const DRONE_TURN_ACCEL_RESPONSE = 7;
 const DRONE_TURN_DECEL_RESPONSE = 10;
 const DRONE_MAX_PITCH = 12 * Math.PI / 180;
@@ -38,11 +38,11 @@ const DRONE_MIN_ALTITUDE = 3;
 const DRONE_MAX_ALTITUDE = 80;
 const DRONE_EDGE_MARGIN = 2;
 const DRONE_HOVER_AMPLITUDE = 0.12;
-const DRONE_HOVER_PERIOD = 1.8; // seconds per cycle
+const DRONE_HOVER_PERIOD = 1.8; // 한 주기(초)
 const DRONE_HOVER_BLEND_RESPONSE = 5;
-const DRONE_HOVER_FADE_START = 0.05; // fraction of maximum movement speed
+const DRONE_HOVER_FADE_START = 0.05; // 최대 속도 대비 비율
 const DRONE_HOVER_FADE_END = 0.35;
-const DRONE_ROTOR_BASE_SPEED = 20; // radians/second
+const DRONE_ROTOR_BASE_SPEED = 20; // rad/s
 const DRONE_ROTOR_ASCEND_SPEED = 28;
 const DRONE_ROTOR_DESCEND_SPEED = 14;
 const DRONE_ROTOR_RESPONSE = 6;
@@ -55,8 +55,8 @@ function clampDroneCoordinate(value, min, max) {
   return Math.min(Math.max(value, min), max);
 }
 
-// 목표 속도로 지수 보간하고, 해당 dt 동안의 이동 거리를 적분합니다.
-// 고정 입력에서는 dt를 여러 프레임으로 나누어도 같은 결과가 나옵니다.
+// 속도를 목표 속도로 지수 보간하고(v = target + (v0 - target)·e^(-k·dt)), dt 동안의 이동 거리를 적분한다.
+// 입력이 같으면 dt를 여러 프레임으로 나누어도 결과가 같다.
 function advanceDroneVelocity(current, target, response, dt) {
   const decay = Math.exp(-response * dt);
   const next = target + (current - target) * decay;
@@ -103,8 +103,8 @@ function resetDrone(drone) {
   drone.lightTime = 0;
 }
 
-// 위치·yaw는 비행 경로를 정하고 pitch·roll·hoverOffset은 모델 자세에만 적용됩니다.
-// 모든 부품과 탐조등이 이 Root 변환을 공유합니다.
+// 위치·yaw는 비행 경로를 정하고, pitch·roll·hoverOffset은 모델 자세에만 적용된다.
+// 모든 부품과 탐조등이 이 Root 변환을 공유한다.
 function getDroneRootMatrix(drone) {
   return multiplyAll(
     translation(drone.position[0], drone.position[1] + (drone.hoverOffset || 0), drone.position[2]),
@@ -112,7 +112,7 @@ function getDroneRootMatrix(drone) {
     rotationX(drone.pitch || 0), rotationZ(drone.roll || 0));
 }
 
-// Lamp axis is local -Y; both the visible lens and the light use this transform.
+// 램프 축은 local -Y 이고, 렌즈 모델과 탐조등 광원이 같은 변환을 쓴다.
 function getDroneLampMatrix(drone) {
   return multiplyAll(getDroneRootMatrix(drone), translation(0, -0.4, -0.8),
     rotationX(Math.atan2(1, 0.6)));
@@ -124,7 +124,7 @@ function updateDrone(drone, keys, dt, bounds, cameraMode='overview') {
   const climbSpeed=cameraMode==='firstPerson'?DRONE_FIRST_PERSON_SPEEDS.climb:DRONE_CLIMB_SPEED;
   const turnSpeed=cameraMode==='firstPerson'?DRONE_FIRST_PERSON_SPEEDS.turn:DRONE_TURN_SPEED;
 
-  // 기존 DroneState를 넘겨받아도 속도 상태를 안전하게 시작합니다.
+  // 속도·자세 값이 비어 있는 DroneState가 들어와도 0부터 안전하게 시작한다.
   if (!drone.velocity) drone.velocity = [0, 0, 0];
   if (!Number.isFinite(drone.yawVelocity)) drone.yawVelocity = 0;
   if (!Number.isFinite(drone.pitch)) drone.pitch = 0;
@@ -180,7 +180,7 @@ function updateDrone(drone, keys, dt, bounds, cameraMode='overview') {
   if (drone.position[1] !== desiredY) drone.velocity[1] = 0;
 
   if (bounds) {
-    // A map with an extremely narrow axis still has one valid center position.
+    // 맵의 한 축이 아주 좁아도 여백을 줄여 중앙 위치는 항상 허용되게 한다.
     const centerX = (bounds.minX + bounds.maxX) / 2;
     const centerZ = (bounds.minZ + bounds.maxZ) / 2;
     const marginX = Math.min(DRONE_EDGE_MARGIN, (bounds.maxX - bounds.minX) / 2);
@@ -193,8 +193,8 @@ function updateDrone(drone, keys, dt, bounds, cameraMode='overview') {
     if (drone.position[2] !== desiredZ) drone.velocity[2] = 0;
   }
 
-  // 월드 속도를 드론의 전방(-Z)·오른쪽(+X) 성분으로 바꿔 자세를 정합니다.
-  // 실제 이동 방향은 위에서 yaw와 velocity만으로 계산하므로 기울기의 영향을 받지 않습니다.
+  // 월드 속도를 드론의 전방(-Z)·오른쪽(+X) 성분으로 바꿔 기울기(pitch·roll)를 정한다.
+  // 실제 이동 방향은 위에서 yaw와 velocity만으로 계산하므로 기울기의 영향을 받지 않는다.
   const forwardSpeed = -Math.sin(drone.yaw) * drone.velocity[0] - Math.cos(drone.yaw) * drone.velocity[2];
   const rightSpeed = Math.cos(drone.yaw) * drone.velocity[0] - Math.sin(drone.yaw) * drone.velocity[2];
   const pitchTarget = -DRONE_MAX_PITCH * clampDroneCoordinate(forwardSpeed / moveSpeed, -1, 1);
@@ -205,8 +205,8 @@ function updateDrone(drone, keys, dt, bounds, cameraMode='overview') {
   if (pitchTarget === 0 && Math.abs(drone.pitch) < 0.0001) drone.pitch = 0;
   if (rollTarget === 0 && Math.abs(drone.roll) < 0.0001) drone.roll = 0;
 
-  // 실제 위치는 건드리지 않고, 모델의 Y 변환에만 사인파 오프셋을 더합니다.
-  // 관성 이동 및 상승·하강 중에는 속도에 비례해 호버링을 줄입니다.
+  // 실제 위치는 그대로 두고, 모델의 Y 변환에만 사인파 오프셋을 더한다.
+  // 이동·상승·하강·회전 중에는 속도에 따라 smoothstep으로 호버링을 줄인다.
   const motion = Math.max(
     Math.hypot(drone.velocity[0], drone.velocity[2]) / moveSpeed,
     Math.abs(drone.velocity[1]) / climbSpeed,
@@ -231,7 +231,7 @@ function drawDrone(renderer, drone) {
 
   renderer.drawMesh(cube, multiply(root, scaling(1.1, 0.24, 0.8)), shell);
   renderer.drawMesh(sphere, multiplyAll(root, translation(0, 0.2, 0), scaling(0.75, 0.34, 0.55)), shell);
-  // The nose marks local -Z, matching the movement and follow camera direction.
+  // 기수: local -Z 쪽 표시 (이동 방향·추적 카메라 방향과 같음)
   renderer.drawMesh(cube, multiplyAll(root, translation(0, 0.08, -0.82), scaling(0.36, 0.12, 0.12)), dark);
 
   ROTOR_OFFSETS.forEach(([x, z], index) => {
@@ -243,14 +243,14 @@ function drawDrone(renderer, drone) {
     const motor = multiply(arm, translation(halfLength, 0.18, 0));
     renderer.drawMesh(cylinder, multiply(motor, scaling(0.24, 0.18, 0.24)), shell);
 
-    // The two blades inherit the arm and motor transforms, then spin locally.
+    // 날개 두 개는 arm·motor 변환을 물려받은 뒤 로컬 Y축으로 회전한다 (이웃한 로터끼리 반대 방향).
     const rotor = multiplyAll(motor, translation(0, 0.24, 0), rotationY(drone.rotorAngle * (index % 2 ? -1 : 1)));
     renderer.drawMesh(cube, multiply(rotor, scaling(0.82, 0.025, 0.09)), blade);
     renderer.drawMesh(cube, multiply(rotor, scaling(0.09, 0.025, 0.82)), blade);
     renderer.drawMesh(sphere, multiply(rotor, scaling(0.15, 0.07, 0.15)), dark);
   });
 
-  // 왼쪽 빨강 / 오른쪽 초록. 위상 차를 두어 번갈아 점멸합니다.
+  // 왼쪽 빨강, 오른쪽 초록. 위상을 반 주기 어긋나게 해 번갈아 점멸한다.
   const blinkPhase = drone.lightTime / DRONE_LED_BLINK_PERIOD;
   [[-1.6, [1, 0.04, 0.02], blinkPhase],
    [1.6, [0.04, 1, 0.06], (blinkPhase + 0.5) % 1]].forEach(([x, color, phase]) => {

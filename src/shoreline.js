@@ -20,7 +20,7 @@ const SHORELINE_SETTINGS = Object.freeze({
   rockMinHeight: 0.55,    // 반경 대비 높이 비율 범위
   rockMaxHeight: 0.9,
   rockSpacing: 0.6,       // 이웃 돌 중심 간격 = 두 돌의 접선 방향 반경 합 × rockSpacing (1 미만이면 겹침)
-  // 돌 중심은 외곽선 근처에만 두어, 밑면이 항상 물가 경계선을 덮고 양쪽으로 걸치게 합니다.
+  // 돌 중심은 외곽선 근처에만 두어, 밑면이 항상 물가 경계선을 덮고 양쪽으로 걸치게 한다.
   rockWaterShift: 0.15,   // 외곽선에서 수면 쪽으로 이동하는 최대 거리(반경 배율)
   rockLandShift: 0.25,    // 외곽선에서 잔디 쪽으로 이동하는 최대 거리(반경 배율)
   rockSinkDepth: 0.22,    // 지면·호수 바닥 아래로 묻히는 깊이(돌 높이 배율)
@@ -31,8 +31,8 @@ const SHORELINE_SETTINGS = Object.freeze({
   rockColors: [[0.46, 0.45, 0.41], [0.39, 0.39, 0.37], [0.52, 0.49, 0.43]],
 });
 
-// 외곽선의 모든 X좌표로 띠를 나눈 뒤 호수 밖 구간만 사각형으로 채웁니다.
-// 복잡한 오목 polygon에도 호수 내부를 덮는 지면 삼각형이 생기지 않습니다.
+// 외곽선의 모든 X좌표로 세로 띠를 나눈 뒤 호수 밖 구간만 사각형으로 채운다.
+// 오목한 polygon 에서도 호수 안을 덮는 지면 삼각형이 생기지 않는다.
 function createGroundOutsideLake(bounds,rawRing) {
   const ring=rawRing.slice();
   if(ring[0][0]===ring[ring.length-1][0]&&ring[0][1]===ring[ring.length-1][1])ring.pop();
@@ -79,8 +79,9 @@ function shoreBedHeight(distance) {
   return SHORELINE_SETTINGS.landY-shoreBedDrop()*lakeDepthProfile(Math.max(0,distance))[0];
 }
 
-// 수면 세분화 메시를 그대로 내려 경사면·바닥을 만듭니다. 외곽 정점은 정규화 수심 0이므로
-// 잔디 높이(landY)에 맞물리고, 안쪽으로 갈수록 lakeDepthProfile() 곡선을 따라 깊어집니다.
+// 수면 세분화 메시를 그대로 내려 경사면·바닥을 만든다. 외곽 정점은 정규화 수심 0이라
+// 잔디 높이(landY)에 맞물리고, 안쪽으로 갈수록 lakeDepthProfile() 곡선을 따라 깊어진다.
+// 높이 y = landY - drop·depth 이므로 법선은 (drop·∂depth/∂x, 1, drop·∂depth/∂z)를 정규화한 값이다.
 function createShoreSlopeData(surfaceData) {
   const positions=new Float32Array(surfaceData.positions),normals=[],uvs=[],drop=shoreBedDrop();
   for(let i=0,v=0;i<positions.length;i+=3,v++) {
@@ -93,7 +94,7 @@ function createShoreSlopeData(surfaceData) {
   return {positions,normals:new Float32Array(normals),uvs:new Float32Array(uvs),indices:surfaceData.indices};
 }
 
-// 결정적인 의사 난수: 새로고침 시에도 같은 위치를 사용합니다.
+// seed 로 값이 정해지는 의사 난수 (새로고침해도 돌 배치가 같음)
 function shoreRandom(seed) {
   const n=Math.sin(seed*127.1+311.7)*43758.5453;
   return n-Math.floor(n);
@@ -111,8 +112,8 @@ function shorePolylineDistance(point,points) {
   return distance;
 }
 
-// 경계석 발자국(반경 footprint)이 산책로·수상 다리·섬 기단·건물·가로등과 겹치지 않는지 검사합니다.
-// 작은 장식용 검사보다 여유를 줄여, 물가를 따라 난 산책로 옆에서도 돌 줄이 끊기지 않게 합니다.
+// 경계석 발자국(반경 footprint)이 산책로·수상 다리·섬 기단·건물·가로등과 겹치지 않는지 검사한다.
+// 여유 거리를 작게 두어 물가를 따라 난 산책로 옆에서도 돌 줄이 끊기지 않게 한다.
 function shoreRockIsClear(point,footprint,data,avoidPoints) {
   const clearance=SHORELINE_SETTINGS.rockClearance;
   if(data.parkBoundary?.length&&!isPointInsidePolygon(point,data.parkBoundary[0].coordinates[0])) return false;
@@ -130,9 +131,9 @@ function shoreRockIsClear(point,footprint,data,avoidPoints) {
   return avoidPoints.every(([x,z])=>Math.hypot(point[0]-x,point[1]-z)>=footprint+clearance+0.3);
 }
 
-// ---- 자연석 기본 Mesh ----------------------------------------------------------
-// 정이십면체(12정점·20면)의 정점 반경을 흔들고 윗면·밑면을 평면으로 깎아 각진 자연석을 만듭니다.
-// 정규화: XZ 최대 반경 1, 높이 0(밑면)~1(윗면). 면마다 정점을 따로 두어 flat shading으로 그립니다.
+// ---- 자연석 기본 Mesh ----
+// 정이십면체(12정점·20면)의 정점 반경을 흔들고 윗면·밑면을 평면으로 깎아 각진 자연석을 만든다.
+// 정규화: XZ 최대 반경 1, 높이 0(밑면)~1(윗면). 면마다 정점을 따로 두어 flat shading으로 그린다.
 const SHORE_ROCK_SHAPES=Object.freeze([
   {jitter:0.2, stretch:[1.0,1.0,0.9], top:0.62, bottom:-0.55, shear:0.0, height:1.0},   // 둥근 바위
   {jitter:0.16,stretch:[1.3,0.75,0.95],top:0.45, bottom:-0.6, shear:0.08,height:0.75},  // 넓적한 판석
@@ -166,16 +167,16 @@ function createRockVariant(index) {
   return {triangles,height:shape.height};
 }
 
-// ---- 자연석 배치 ---------------------------------------------------------------
-// 외곽선을 둘레 거리로 걸으며 돌을 이어 놓습니다. 다음 돌까지의 거리는 두 돌의 접선 방향 반경 합에
-// rockSpacing(<1)을 곱해 살짝 겹치게 하고, 막히면 수면 쪽으로 옮기거나 줄여서 다시 시도합니다.
+// ---- 자연석 배치 ----
+// 외곽선을 둘레 거리로 따라가며 돌을 이어 놓는다. 다음 돌까지 거리 = (두 돌의 접선 방향 반경 합) × rockSpacing(<1)
+// 이라 돌이 살짝 겹친다. 산책로 등에 막히면 크기를 줄여 다시 시도한다.
 function createRockBorder(ring,sign,data,avoidPoints) {
   const s=SHORELINE_SETTINGS,count=ring.length;
   const lengths=ring.map((p,i)=>Math.hypot(ring[(i+1)%count][0]-p[0],ring[(i+1)%count][1]-p[1]));
   const perimeter=lengths.reduce((a,b)=>a+b,0);
   let segment=0,segmentStart=0;
   const frameAt=(distance)=>{
-    // distance는 증가만 하므로 구간 인덱스를 앞으로만 옮깁니다.
+    // distance는 증가만 하므로 구간 인덱스를 앞으로만 옮긴다.
     while(segment<count-1&&segmentStart+lengths[segment]<distance){segmentStart+=lengths[segment];segment++;}
     const p=ring[segment],q=ring[(segment+1)%count],length=lengths[segment]||1;
     const t=Math.max(0,Math.min(1,(distance-segmentStart)/length));
@@ -191,11 +192,11 @@ function createRockBorder(ring,sign,data,avoidPoints) {
       yawJitter:(shoreRandom(seed+6)-0.5)*0.7,tilt:(shoreRandom(seed+7)-0.5)*0.3,roll:(shoreRandom(seed+8)-0.5)*0.3};
   };
   const footprint=(rock)=>rock.radius*Math.max(rock.along,rock.across);
-  // 돌 중심이 외곽선에서 shift(+: 잔디 쪽, -: 수면 쪽)만큼 떨어졌을 때 받침면 높이에 맞춰 묻습니다.
+  // 돌 중심이 외곽선에서 shift(+: 잔디 쪽, -: 수면 쪽)만큼 떨어져 있을 때 받침면 높이에 맞춰 묻는다.
   const settle=(rock,x,z,shift,yaw)=>{
     const height=rock.radius*rock.heightRatio*SHORE_ROCK_SHAPES[rock.variant].height;
     const ground=shift>=0 ? s.landY : shoreBedHeight(-shift);
-    // 깊은 쪽 돌도 윗부분이 수면 위로 드러나도록 받침 높이를 제한합니다.
+    // 깊은 쪽 돌도 윗부분이 수면 위로 드러나도록 받침 높이를 제한한다.
     const y=Math.max(ground-s.rockSinkDepth*height,WATER_SETTINGS.surfaceY+0.12-height);
     return {...rock,x,z,y,height,yaw:yaw+rock.yawJitter,shift};
   };
@@ -206,9 +207,8 @@ function createRockBorder(ring,sign,data,avoidPoints) {
     const frame=frameAt(distance),rock=next;
     const yaw=Math.atan2(-frame.tangent[1],frame.tangent[0]);  // 긴 축(local X)을 외곽선 방향으로
     const shift=(-s.rockWaterShift+shoreRandom(seed+9)*(s.rockWaterShift+s.rockLandShift))*rock.radius;
-    // 산책로 등에 막히면 수면 쪽으로 밀어내지 않고 외곽선 위에서 크기만 줄입니다.
-    // (돌이 물속으로 들어가면 뒤쪽 물가 경계가 드러나므로) 마지막 후보만 수면 쪽으로 조금 옮기되
-    // 밑면 반경(across)보다 작게 옮겨 외곽선은 계속 덮습니다.
+    // 막히면 외곽선 위에서 크기만 줄여 다시 검사한다.
+    // 마지막 후보만 수면 쪽으로 반경의 0.25배 옮긴다 (밑면 반경보다 작아 외곽선은 계속 덮음).
     const r0=rock.radius;
     const options=[[shift,1],[0,0.85],[0,0.7],[0,0.55],[-0.25*r0,0.45]];
     let placed=null;
@@ -218,9 +218,9 @@ function createRockBorder(ring,sign,data,avoidPoints) {
       if(shoreRockIsClear([x,z],footprint(candidate),data,avoidPoints)) {placed=settle(candidate,x,z,offset,yaw);break;}
     }
     seed+=19;next=makeRock(seed);
-    if(!placed) {previous=null;distance+=0.5;continue;}  // 산책로·다리 구간은 조금씩 건너뜁니다.
+    if(!placed) {previous=null;distance+=0.5;continue;}  // 산책로·다리 구간은 0.5씩 건너뜀
     rocks.push(placed);
-    // 이웃 두 돌 사이(두 중심의 중점)의 V자 틈을 작은 받침돌로 메웁니다. 잔디·수면 쪽으로 조금 비켜 놓습니다.
+    // 이웃한 두 돌 중심의 중점에 생기는 V자 틈을 작은 받침돌로 메운다. 잔디·수면 쪽으로 조금 비켜 놓는다.
     if(previous&&rocks.length<s.maxRocks&&shoreRandom(seed+11)<s.rockFillerChance) {
       const filler=makeRock(seed+12);
       filler.radius=s.rockFillerScale*(previous.radius+placed.radius)*0.5*(0.85+0.3*shoreRandom(seed+14));
@@ -229,7 +229,7 @@ function createRockBorder(ring,sign,data,avoidPoints) {
       const x=(previous.x+placed.x)*0.5+frame.normal[0]*side,z=(previous.z+placed.z)*0.5+frame.normal[1]*side;
       if(shoreRockIsClear([x,z],footprint(filler),data,avoidPoints)) {
         const settled=settle(filler,x,z,shift,yaw);
-        settled.y+=settled.height*0.15;  // 큰 돌 사이에 얹힌 느낌으로 조금 띄웁니다.
+        settled.y+=settled.height*0.15;  // 큰 돌 사이에 얹힌 느낌으로 조금 띄움
         settled.filler=true;
         rocks.push(settled);
       }
@@ -341,8 +341,8 @@ function initShoreline(renderer,ring,data,surfaceData,options={}) {
     position:gl.getAttribLocation(program,'aPosition'),normal:gl.getAttribLocation(program,'aNormal'),uv:gl.getAttribLocation(program,'aTexCoord')};
 }
 
-// 같은 색조의 경계석을 Mesh 하나로 합칩니다. 색조 3종 = draw call 3회.
-// 한 Mesh가 Uint16 정점 한계를 넘으면 같은 재질로 다음 Mesh를 시작합니다.
+// 같은 색조의 경계석을 Mesh 하나로 합친다 (색조 3종이면 draw call 3회).
+// 한 Mesh가 Uint16 정점 한계를 넘으면 같은 재질로 다음 Mesh를 시작한다.
 function createShoreRockMeshes(renderer,rocks) {
   const s=SHORELINE_SETTINGS,limit=65000;
   const materials=s.rockColors.map(color=>({baseColor:color,specular:0.12,shininess:14}));
@@ -356,7 +356,7 @@ function createShoreRockMeshes(renderer,rocks) {
     return batch;
   };
   const variants=SHORE_ROCK_SHAPES.map((_,i)=>createRockVariant(i));
-  // 돌: 변환한 세 꼭짓점으로 면 법선을 다시 계산해 각진 low-poly 음영을 유지합니다.
+  // 변환한 세 꼭짓점으로 면 법선을 다시 계산해 각진 면 음영(flat shading)을 유지한다.
   const appendRock=(material,variant,matrix)=>{
     const triangles=variants[variant].triangles,g=target(material,triangles.length);
     for(let i=0;i<triangles.length;i+=3) {
@@ -365,7 +365,7 @@ function createShoreRockMeshes(renderer,rocks) {
       [a,b,c].forEach(p=>{g.indices.push(g.positions.length/3);g.positions.push(...p);g.normals.push(...n);g.uvs.push(0,0);});
     }
   };
-  // 기본 Mesh는 높이 0~1로 정규화되어 있으므로 Y 배율 = 실제 돌 높이입니다.
+  // 기본 Mesh는 높이 0~1로 정규화되어 있으므로 Y 배율이 곧 실제 돌 높이이다.
   rocks.forEach(r=>appendRock(r.tone,r.variant,multiplyAll(translation(r.x,r.y,r.z),rotationY(r.yaw),
     rotationX(r.tilt),rotationZ(r.roll),scaling(r.radius*r.along,r.height,r.radius*r.across))));
   return batches.flatMap((list,i)=>list.filter(g=>g.indices.length).map(g=>({mesh:renderer.createMesh({
@@ -400,7 +400,7 @@ function drawShoreline(renderer,map,camera,lighting) {
     gl.uniform3fv(s.u.uSunLight,lighting.color.map(v=>Math.pow(v,2.2)*lighting.diffuse));
     gl.uniform3fv(s.u.uLightDirection,lighting.direction);
     renderer.bindSunShadow(s.u,lighting.sunShadow);
-    // 실제 경사면은 불투명 지형으로 깊이를 기록합니다. 시설물은 이미 기록된 깊이로 가려집니다.
+    // 호수 경사면은 불투명하게 그려 깊이를 기록하고, 물가 띠는 반투명으로 깊이 기록 없이 그린다.
     gl.disable(gl.BLEND);gl.depthMask(true);bind(s.slopeMesh);
     gl.drawElements(gl.TRIANGLES,s.slopeMesh.indexCount,gl.UNSIGNED_SHORT,0);
     bind(s.mesh);

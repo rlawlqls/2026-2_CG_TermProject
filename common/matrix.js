@@ -4,10 +4,10 @@
 // 공통 행렬 연산 (HW2 common/matrix.js 기반)
 // - 모든 mat4는 column-major Float32Array(16)
 // - 곱셈 순서: P × V × M × position
-// - 새 함수는 아래쪽 "확장" 구역에 추가하고 팀원에게 공유합니다.
+// - Term Project에서 새로 만든 함수는 아래 "확장" 구역에 모아 둔다.
 // ============================================================================
 
-// ---- HW2 matrix.js 원본 ----------------------------------------------------
+// ---- HW2 matrix.js 원본 ----
 
 function multiply(a, b) {
   const result = new Float32Array(16);
@@ -33,7 +33,7 @@ function translation(x, y, z) {
   ]);
 }
 
-// HW2: scaling(s) 균일 스케일 → 확장: scaling(sx, sy, sz) 비균일 스케일도 허용
+// HW2의 균일 스케일 scaling(s)를 비균일 스케일 scaling(sx, sy, sz)까지 받도록 확장함
 function scaling(sx, sy = sx, sz = sx) {
   return new Float32Array([
     sx, 0, 0, 0,
@@ -101,7 +101,7 @@ function lookAt(eye, target, up) {
   ]);
 }
 
-// ---- 확장 (Term Project에서 추가) -------------------------------------------
+// ---- 확장 (Term Project에서 추가) ----
 
 function identity() {
   return translation(0, 0, 0);
@@ -131,12 +131,12 @@ function rotationZ(angle) {
   ]);
 }
 
-// 여러 행렬을 왼쪽부터 차례로 곱합니다. multiplyAll(A, B, C) = A × B × C
+// 여러 행렬을 왼쪽부터 차례로 곱한다. multiplyAll(A, B, C) = A × B × C
 function multiplyAll(...matrices) {
   return matrices.reduce((acc, m) => multiply(acc, m));
 }
 
-// Model Matrix 3×3의 역전치 행렬. 비균일 스케일에서도 법선 방향을 유지합니다.
+// Model Matrix 3×3의 역전치 행렬. 비균일 스케일에서도 법선이 면에 수직으로 유지된다.
 // (HW1 lib/gl-matrix-min.js 의 mat3.normalFromMat4 사용)
 function normalMatrix(modelMatrix) {
   const out = new Float32Array(9);
